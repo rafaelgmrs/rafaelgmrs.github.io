@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#bfe3ee">
+<title>Ponto</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ponto">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#0f3442);--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6f0f2);--mut:light-dark(#4d6470,#9fb6c0);--br:light-dark(#a8551b,#e39256);--mag:light-dark(#d6127e,#ff5aaa);--ok:light-dark(#1d7a46,#6fd39a);--ln:light-dark(#13242e26,#ffffff26);--card:light-dark(#ffffff,#132a35);--tabh:64px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(var(--tabh) + env(safe-area-inset-bottom))}
+h1,h2{font-weight:800;line-height:1.05;margin:0}h2{font-size:26px}
+.wrap{max-width:1100px;margin:auto;padding:0 max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right))}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;cursor:pointer;font-weight:600;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+input,select{width:100%;min-height:48px;padding:0 12px;border-radius:12px;border:1.5px solid var(--ln);background:var(--card)}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;line-height:44px;text-align:start}
+input::-webkit-date-and-time-value{text-align:start;min-height:1.5em}
+.row>*,label{min-width:0;max-width:100%}
+.mut{color:var(--mut)}.small{font-size:13px}.pos{color:var(--ok)}.neg{color:var(--mag)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{background:var(--sea);padding:calc(12px + env(safe-area-inset-top)) 0 20px}
+.brand{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand h1{font-size:22px}
+.clk{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0 4px}
+#clock{font-size:clamp(56px,17vw,96px);font-weight:800;line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#clock span{color:var(--br);font-size:.42em;margin-left:4px}
+#date{font-size:15px}
+#state{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;margin-bottom:14px}
+#state i{width:10px;height:10px;border-radius:50%;background:var(--mut);flex:none}
+#state.on i{background:var(--mag);box-shadow:0 0 0 4px color-mix(in srgb,var(--mag) 25%,transparent)}
+#state.lunch i{background:var(--br)}
+#punch{width:100%;border:0;border-radius:20px;background:var(--mag);color:#fff;display:grid;gap:2px;padding:16px;text-align:center;box-shadow:0 8px 24px -10px color-mix(in srgb,var(--mag) 70%,transparent)}
+#punch:active{transform:scale(.985)}
+#punch.closed{background:var(--ink);color:var(--sea);box-shadow:none}
+#punch .eye{font-size:14px;font-weight:600;opacity:.85}
+#punch .act{font-size:clamp(22px,6.4vw,28px);font-weight:800;line-height:1.15}
+#punch small{font-size:14px;font-weight:600;opacity:.9}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;font-size:12px;font-weight:600;line-height:1.25;text-align:start}
+.steps span{border-top:4px solid color-mix(in srgb,currentColor 30%,transparent);padding-top:5px;opacity:.6}
+.steps span b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.steps span.done{border-color:currentColor;opacity:1}
+.steps span.next{border-top-style:dashed;border-color:currentColor;opacity:1}
+.alt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:13px}
+.alt button{min-height:36px;padding:0 12px;font-size:14px;border-width:1px;flex:none;border-radius:99px;background:var(--bg)}
+.alt span{flex:none}
+.obs{display:grid;gap:6px;margin-top:12px}
+.obs label{font-weight:600}
+.obs textarea{width:100%;font:inherit;font-size:16px;color:inherit;padding:10px 12px;border-radius:12px;border:1.5px solid var(--ln);background:var(--bg);resize:vertical;min-height:52px}
+.obs textarea:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.obs .qk{display:flex;flex-wrap:wrap;gap:6px}.obs .qk button{min-height:34px;padding:0 12px;font-size:14px;border-width:1px;border-radius:99px;background:var(--bg)}
+.note{display:block;font-size:14px;color:var(--mut);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notes{display:grid;gap:4px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln);font-size:14px}
+.notes b{font-variant-numeric:tabular-nums}
+#msg{min-height:22px;margin-top:8px;font-size:14px;font-weight:600}
+#msg button{min-height:32px;padding:0 10px;margin-left:8px;border-color:currentColor;font-size:14px}
+@media(min-width:900px){#top .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:40px;align-items:end}.brand{grid-column:1/-1}#top .side{grid-row:2/span 3;grid-column:2}}
+</style>
+<header id="top">
+ <div class="wrap">
+  <div class="brand"><h1>Ponto</h1><span class="mut small" id="who">Conectando…</span></div>
+  <div>
+   <div class="clk"><div id="clock">--:--<span>--</span></div></div>
+   <div id="date"></div>
+   <div id="state"><i></i><span>Fora do expediente</span></div>
+  </div>
+  <div class="side">
+   <button id="punch" disabled><span class="eye">Carregando…</span><span class="act">Registrar entrada do dia</span><small>Conectando à sua conta</small></button>
+   <div class="obs">
+    <label for="obs" class="small">Observação desta marcação (opcional)</label>
+    <textarea id="obs" rows="2" maxlength="280" placeholder="Ex.: em viagem para BH, reunião no cliente"></textarea>
+    <div class="qk" id="obsQ"><button type="button">Em viagem</button><button type="button">No cliente</button><button type="button">Home office</button><button type="button">Deslocamento</button></div>
+   </div>
+   <div class="alt" id="alt"></div>
+   <div id="msg" aria-live="polite"></div>
+  </div>
+ </div>
+</header>
+
+<main>
+<style>
+#v-hoje{padding:18px 0 24px}
+.prog{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:14px 16px}
+.prog .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.prog .t b{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:12px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent);margin:10px 0 6px;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--mag);border-radius:99px}
+.bar i.x{background:var(--br)}
+.kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.kp div{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:10px 12px}
+.kp b{display:block;font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+.kp span{font-size:12px;color:var(--mut);line-height:1.2;display:block}
+#tips{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px}
+#tips li{background:color-mix(in srgb,var(--br) 12%,transparent);border-radius:10px;padding:8px 12px}
+#tips li.warn{background:color-mix(in srgb,var(--mag) 12%,transparent)}
+.line{position:relative;overflow:visible;height:52px;margin:18px 0 30px;border-bottom:2px solid var(--ink)}
+.seg{position:absolute;bottom:0;height:20px;background:var(--mag);border-radius:4px 4px 0 0}
+.seg.open{background:repeating-linear-gradient(135deg,var(--mag) 0 8px,color-mix(in srgb,var(--mag) 55%,transparent) 8px 16px)}
+.seg.lu{background:var(--br);height:9px}
+.seg.fc{background:transparent;border:2px dashed var(--mag);border-bottom:0}
+.tick{position:absolute;bottom:-22px;transform:translateX(-50%);font-size:12px;color:var(--mut)}
+.tick::before{content:"";position:absolute;left:50%;bottom:20px;height:7px;border-left:1px solid var(--ink)}
+.now{position:absolute;bottom:0;top:0;border-left:2px dashed var(--br)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:-14px 0 14px}
+.legend i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.marks{display:grid;gap:8px}
+.mk{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:8px 14px;min-height:52px;font-weight:400;text-align:start}
+.mk b{font-size:20px;font-variant-numeric:tabular-nums}
+.mk em{font-style:normal;color:var(--br);font-size:12px}
+.mk span:last-child{color:var(--mut);font-size:20px}
+h3.sub{font-size:18px;margin:24px 0 0}
+@media(min-width:900px){#v-hoje .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 40px}.col2{grid-column:2;grid-row:1/span 9}h3.sub:first-child{margin-top:0}}
+</style>
+<section id="v-hoje" class="view">
+ <div class="wrap">
+  <div>
+   <div class="prog">
+    <div class="t"><span class="mut small">Jornada de hoje, sem contar o almoço</span><b id="pWork">0h00</b></div>
+    <div class="bar"><i id="pBar" style="width:0"></i></div>
+    <div class="small mut" id="pTxt">0h00 de 8h00</div>
+   </div>
+   <div class="kp">
+    <div><b id="kOut">--:--</b><span id="kOutL">saída prevista</span></div>
+    <div><b id="kLunch">–</b><span>almoço</span></div>
+    <div><b id="kBal">0h00</b><span>saldo do mês</span></div>
+   </div>
+   <ul id="tips"></ul>
+  </div>
+  <div class="col2">
+   <h3 class="sub">Linha do dia</h3>
+   <div class="line" id="line"></div>
+   <div class="legend"><span><i style="background:var(--mag)"></i>trabalhando</span><span><i style="background:var(--br)"></i>almoço</span><span><i style="border:2px dashed var(--mag)"></i>até a saída</span></div>
+   <h3 class="sub" style="margin-top:4px">Marcações de hoje</h3>
+   <div class="marks" id="marks" style="margin-top:10px"><span class="mut">Nenhuma marcação ainda hoje.</span></div>
+  </div>
+ </div>
+</section>
+
+<style>
+#v-historico,#v-equipe,#v-ajustes{padding:20px 0 28px}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.nav{display:flex;gap:6px;align-items:center}
+.nav button{width:44px;padding:0}
+.nav b{min-width:128px;text-align:center}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.sum div{background:var(--sea);border-radius:14px;padding:10px 12px}
+.sum b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.sum span{font-size:12px}
+.days{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.dc{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:12px 14px}
+.dh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.dh b::first-letter{text-transform:uppercase}
+.dh span{font-variant-numeric:tabular-nums;font-weight:800}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0 6px}
+.chip{display:grid;min-height:48px;padding:4px 6px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;font-size:16px}
+.chip small{font-weight:400;font-size:11px;color:var(--mut)}
+.chip.aj{border-color:var(--br)}
+.dc .foot{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}
+.exp{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:14px 16px;display:grid;gap:10px;margin-bottom:14px}
+.exp h3{margin:0;font-size:18px}.eh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.exp label{display:grid;gap:4px}
+.qk{display:flex;flex-wrap:wrap;gap:6px}.qk button{min-height:36px;padding:0 12px;font-size:14px;border-width:1px;border-radius:99px}
+.qk button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btnl{display:grid;place-items:center;min-height:44px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600;text-decoration:none}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;color:var(--mut)}
+.pri{background:var(--mag);color:#fff;border:0;min-height:50px;font-size:17px}
+.geo{display:inline-block;font-size:14px;color:var(--mag);font-weight:600;margin-top:2px;text-decoration:none}
+em.pend{color:var(--mag)}.chip.pd{border-style:dashed;border-color:var(--mag)}
+#setup{position:fixed;inset:0;z-index:20;background:#000a;display:grid;place-items:center;padding:16px}
+.sbox{background:var(--bg);border-radius:20px;padding:20px;display:grid;gap:12px;width:min(480px,100%)}
+.sbox p{margin:0;font-size:15px}
+.sbox textarea{width:100%;font:inherit;font-size:15px;color:inherit;padding:10px 12px;border-radius:12px;border:1.5px solid var(--ln);background:var(--card);word-break:break-all}
+.empty{background:var(--card);border:1px dashed var(--ln);border-radius:16px;padding:18px;color:var(--mut)}
+</style>
+<section id="v-historico" class="view" hidden>
+ <div class="wrap">
+  <div class="hd"><h2>Histórico</h2><div class="nav"><button id="prev" aria-label="Mês anterior">‹</button><b id="mLabel"></b><button id="next" aria-label="Próximo mês">›</button></div></div>
+  <div class="sum"><div><b id="sDays">0</b><span>dias</span></div><div><b id="sTot">0h00</b><span>trabalhadas</span></div><div><b id="sBal">0h00</b><span>banco de horas</span></div></div>
+  <div class="exp" id="exp">
+   <div class="eh"><h3>Exportar histórico</h3><span class="small mut" id="xInfo"></span></div>
+   <div class="qk" id="xQuick"><button type="button" data-q="mes" aria-pressed="true">Mês exibido</button><button type="button" data-q="ant">Mês anterior</button><button type="button" data-q="90">Últimos 90 dias</button><button type="button" data-q="tudo">Tudo</button></div>
+   <div class="row"><label class="small mut">De<input type="date" id="xDe"></label><label class="small mut">Até<input type="date" id="xAte"></label></div>
+   <button type="button" id="xGo" class="pri">Baixar planilha (.csv)</button>
+   <a id="sheetLink2" class="btnl" href="#" target="_blank" rel="noopener" hidden>Abrir a planilha do Google</a>
+  </div>
+  <div class="days" id="days"></div>
+  <p class="mut small">Toque numa marcação para corrigir ou anular, sempre com motivo. O registro original nunca é apagado da planilha. O total nunca inclui o almoço e dias sem marcação não entram no saldo. Borda laranja indica marcação corrigida ou incluída depois.</p>
+ </div>
+</section>
+
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:14px}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:16px;display:grid;gap:10px;align-content:start}
+.box h3{margin:0;font-size:18px}
+.box label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.box>button{background:var(--ink);color:var(--bg);border:0}
+dialog{border:0;border-radius:20px;padding:20px;background:var(--bg);color:var(--ink);width:min(440px,94vw);margin:auto auto max(12px,env(safe-area-inset-bottom))}
+dialog::backdrop{background:#0008}
+@media(min-width:600px){dialog{margin:auto}}
+</style>
+<section id="v-ajustes" class="view" hidden>
+ <div class="wrap">
+  <h2>Ajustes</h2>
+  <div class="grid">
+   <form class="box" id="fAdd">
+    <h3>Incluir marcação esquecida</h3>
+    <div class="row"><input type="date" id="aDate" required aria-label="Data"><input type="time" id="aTime" required aria-label="Hora"></div>
+    <select id="aK" aria-label="Tipo"><option value="">Tipo: identificar automaticamente</option></select>
+    <input id="aNote" placeholder="Motivo (obrigatório)" maxlength="280" aria-label="Motivo">
+    <span class="mut small">Fica marcada na planilha como incluída depois, com o motivo e a hora em que foi lançada.</span>
+    <button>Incluir</button>
+   </form>
+   <form class="box" id="fJor">
+    <h3>Minha jornada</h3>
+    <label>Horas trabalhadas por dia, sem o almoço<div class="row"><input type="number" inputmode="numeric" id="jH" min="0" max="16" aria-label="Horas"><input type="number" inputmode="numeric" id="jM" min="0" max="59" step="5" aria-label="Minutos"></div></label>
+    <label>Janela habitual do almoço<div class="row"><input type="time" id="lIni" aria-label="Início da janela"><input type="time" id="lFim" aria-label="Fim da janela"></div></label>
+    <label>Intervalo mínimo de almoço (min)<input type="number" inputmode="numeric" id="minL" min="0" max="240" step="5"></label>
+    <button>Salvar jornada</button>
+   </form>
+   <div class="box">
+    <h3>Planilha e integridade</h3>
+    <span class="small" id="syncInfo"></span>
+    <a id="sheetLink" class="btnl" href="#" target="_blank" rel="noopener" hidden>Abrir a planilha do Google</a>
+    <span class="mut small">Cada registro leva uma assinatura encadeada com o anterior. A conferência mostra se alguma linha foi mexida depois de gravada.</span>
+    <button type="button" id="vfy">Conferir integridade dos registros</button>
+    <span class="small" id="vfyOut" role="status"></span>
+    <button type="button" id="chg">Trocar código de conexão</button>
+   </div>
+  </div>
+ </div>
+</section>
+</main>
+
+<style>
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--ln);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:4px 4px env(safe-area-inset-bottom)}
+#tabs a{display:grid;place-items:center;gap:2px;height:var(--tabh);font-size:12px;font-weight:600;color:var(--mut);text-decoration:none;border-radius:12px}
+#tabs a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tabs a[aria-current=page]{color:var(--mag)}
+#tabs a:focus-visible{outline:3px solid var(--mag)}
+#tabs a[hidden]{display:none}
+</style>
+<nav id="tabs" aria-label="Seções">
+ <a href="#hoje" data-v="hoje"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hoje</a>
+ <a href="#historico" data-v="historico"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Histórico</a>
+ <a href="#ajustes" data-v="ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</a>
+</nav>
+
+<dialog id="dlg">
+ <form method="dialog" id="fEd" style="display:grid;gap:12px">
+  <h3 style="margin:0" id="eTitle">Corrigir marcação</h3>
+  <p class="small mut" style="margin:0">A marcação original continua gravada. A correção entra como um registro novo, com o motivo.</p>
+  <div class="row"><input type="date" id="eDate" required aria-label="Data"><input type="time" id="eTime" required aria-label="Hora"></div>
+  <select id="eK" aria-label="Tipo"></select>
+  <input id="eNote" placeholder="Motivo (obrigatório)" maxlength="280" aria-label="Motivo">
+  <button value="save" style="background:var(--ink);color:var(--bg);border:0">Salvar correção</button>
+  <div class="row"><button value="del" type="button" id="eDel">Anular marcação</button><button value="cancel" formnovalidate>Cancelar</button></div>
+ </form>
+</dialog>
+
+<div id="setup" hidden>
+ <form id="fSet" class="sbox">
+  <h2>Conectar sua planilha</h2>
+  <p>Cole o código de conexão que o script da planilha mostrou. Ele começa com <b>https://script.google.com</b> e termina com <b>#</b> e uma chave.</p>
+  <textarea id="setCode" rows="4" placeholder="https://script.google.com/macros/s/.../exec#chave" aria-label="Código de conexão" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <button class="pri">Conectar</button>
+  <span class="small neg" id="setOut" role="status"></span>
+  <button type="button" id="setX">Fechar</button>
+ </form>
+</div>
+
+<script>
+
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fH=ms=>{const neg=ms<0;const m=Math.round(Math.abs(ms)/60000);return(neg?'-':'')+Math.floor(m/60)+'h'+pad(m%60)};
+const sH=ms=>(Math.round(ms/60000)>0?'+':'')+fH(ms);
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const sod=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+const mins=t=>{const d=new Date(t);return d.getHours()*60+d.getMinutes()};
+const toT=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const fromT=s=>{const[h,m]=(s||'0:0').split(':').map(Number);return h*60+m};
+const parseLocal=(d,t)=>{const[y,m,da]=d.split('-').map(Number);const[h,mi]=t.split(':').map(Number);return new Date(y,m-1,da,h,mi).getTime()};
+
+// Tipos de marcação
+const K={entrada:'Entrada',almoco:'Saída p/ almoço',retorno:'Volta do almoço',saida:'Saída'};
+const ACT={entrada:'Registrar entrada do dia',almoco:'Registrar saída para o almoço',retorno:'Registrar volta do almoço',saida:'Registrar saída do trabalho'};
+const SHORT={entrada:'Entrada',almoco:'Almoço',retorno:'Volta',saida:'Saída'};
+const hello=t=>{const h=new Date(t).getHours();return h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'};
+const POS=['entrada','almoco','retorno','saida'];
+const OPEN=k=>k==='entrada'||k==='retorno';
+
+let api=null,all=[],today=[],regs=[],busy=false,chosen=null,sheetUrl='',rawRows=[];
+let cfg={jornada:480,lIni:660,lFim:870,minL:60};
+const month=new Date();month.setDate(1);month.setHours(0,0,0,0);
+
+// Preenche tipo de marcações antigas pela posição; as novas já trazem k
+function typed(list){return [...list].sort((a,b)=>a.t-b.t).map((r,i)=>({...r,k:K[r.k]?r.k:(i<4?POS[i]:(i%2?'saida':'entrada'))}))}
+// Soma só os trechos entre entrada/volta e almoço/saída: o almoço nunca entra
+function worked(list,now){let w=0,st=null;for(const r of typed(list)){if(OPEN(r.k)){if(st==null)st=r.t}else if(st!=null){w+=r.t-st;st=null}}if(st!=null&&sod(st)===sod(now))w+=Math.max(0,now-st);return w}
+function lunchOf(list){const l=typed(list),a=l.find(r=>r.k==='almoco');if(!a)return null;const b=l.find(r=>r.k==='retorno'&&r.t>a.t);return{a:a.t,b:b?.t}}
+
+// A inteligência: depois da entrada o padrão é o almoço; vira saída se o turno começou
+// depois do início da janela de almoço, se a janela já passou ou se a jornada está quase completa
+function suggest(list,t,c){
+ const l=typed(list).filter(r=>r.t<=t),last=l[l.length-1];
+ if(!last||last.k==='saida')return'entrada';
+ if(last.k==='almoco')return'retorno';
+ if(last.k==='retorno')return'saida';
+ if(l.some(r=>r.k==='almoco'))return'saida';
+ const h=mins(t),w=worked(l,t)/60000,ent=l.find(r=>r.k==='entrada');
+ if(ent&&mins(ent.t)>=c.lIni)return'saida';
+ if(h>c.lFim)return'saida';
+ if(w>=c.jornada*0.75)return'saida';
+ return'almoco';
+}
+function state(list){const l=typed(list),last=l[l.length-1];if(!last)return'fora';if(OPEN(last.k))return'trab';if(last.k==='almoco')return'almoco';return'fim'}
+function forecast(list,now){
+ const l=typed(list),st=state(l);if(st==='fora'||st==='fim')return null;
+ const rem=cfg.jornada*60000-worked(l,now),lu=lunchOf(l),min=cfg.minL*60000;
+ if(st==='almoco')return{back:lu.a+min,out:Math.max(now,lu.a+min)+Math.max(0,rem)};
+ const need=!lu&&suggest(l,now,cfg)==='almoco';
+ return{out:now+rem+(need&&rem>0?min:0),lunchPending:need};
+}
+function tips(list,now){
+ const l=typed(list),st=state(l),w=worked(l,now),lu=lunchOf(l),f=forecast(l,now),out=[];
+ if(st==='almoco'){const left=lu.a+cfg.minL*60000-now;out.push(left>0?['Volta mínima às '+hm(lu.a+cfg.minL*60000)+', faltam '+fH(left)]:['Intervalo mínimo cumprido, já pode voltar'])}
+ if(lu&&lu.b&&lu.b-lu.a<cfg.minL*60000)out.push(['Almoço de '+fH(lu.b-lu.a)+', abaixo do mínimo de '+fH(cfg.minL*60000),1]);
+ if(st==='trab'&&!lu&&w>6*3600000)out.push(['Mais de 6h seguidas sem intervalo',1]);
+ if(st==='trab'&&f){if(f.lunchPending)out.push(['A saída prevista já soma '+fH(cfg.minL*60000)+' de almoço, que não conta como trabalho']);if(now>f.out)out.push(['Você já completou '+fH(cfg.jornada*60000)+', agora é hora extra',1])}
+ if(w>cfg.jornada*60000+2*3600000)out.push(['Mais de 2h extras hoje',1]);
+ return out;
+}
+
+function msg(t,undo){const m=$('#msg');m.textContent=t;if(undo){const b=document.createElement('button');b.textContent='Desfazer';b.onclick=undo;m.append(b)}}
+const todayList=()=>today.filter(r=>sod(r.t)===sod(Date.now()));
+
+function tick(){const d=new Date();$('#clock').innerHTML=pad(d.getHours())+':'+pad(d.getMinutes())+'<span>'+pad(d.getSeconds())+'</span>';
+ const ds=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});$('#date').textContent=ds[0].toUpperCase()+ds.slice(1);
+ if(d.getSeconds()===0)renderToday()}
+setInterval(tick,1000);tick();
+
+function renderToday(){
+ const now=Date.now(),l=typed(todayList()),n=l.length,w=worked(l,now),st=state(l),f=forecast(l,now),lu=lunchOf(l),J=cfg.jornada*60000;
+ const auto=suggest(l,now,cfg),k=chosen||auto,first=x=>l.find(r=>r.k===x),done=st==='fim';
+ $('#state').className=st==='trab'?'on':st==='almoco'?'lunch':'';
+ $('#state span').textContent=st==='fora'?'Fora do expediente':st==='trab'?'Trabalhando desde '+hm(l[n-1].t):st==='almoco'?'No almoço desde '+hm(lu.a):'Expediente encerrado às '+hm(l[n-1].t);
+ // botão: painel do dia
+ const eye=n===0?hello(now)+'! Novo dia, nenhuma marcação ainda':done?'Dia encerrado às '+hm(l[n-1].t):st==='almoco'?'Você está no almoço':'Você está trabalhando';
+ const act=done&&!chosen?'Nova entrada (hora extra)':ACT[k];
+ let sub;
+ if(!api)sub='Conecte sua planilha em Ajustes';
+ else if(chosen)sub='Tipo escolhido por você';
+ else if(n===0)sub='Toque ao começar o expediente';
+ else if(done)sub=fH(w)+' trabalhadas, saldo de '+sH(w-J);
+ else if(k==='retorno')sub='Saiu às '+hm(lu.a)+', volta mínima às '+hm(lu.a+cfg.minL*60000);
+ else if(k==='almoco')sub='Entrada às '+hm(first('entrada')?.t??l[0].t)+', '+fH(w)+' trabalhadas';
+ else sub=f?(now>f.out?'Jornada completa às '+hm(f.out)+', agora é hora extra':'Saída prevista às '+hm(f.out)+', faltam '+fH(f.out-now)):fH(w)+' trabalhadas';
+ const steps=POS.map(x=>{const r=first(x),nx=!r&&x===k&&!done;return`<span class="${r?'done':nx?'next':''}">${SHORT[x]}<b>${r?hm(r.t):nx?'agora':'--:--'}</b></span>`}).join('');
+ $('#punch').className=done&&!chosen?'closed':'';
+ $('#punch').innerHTML=`<span class="eye">${esc(eye)}</span><span class="act">${esc(act)}</span><small>${esc(sub)}</small><span class="steps">${steps}</span>`;
+ $('#punch').setAttribute('aria-label',act+'. '+sub);
+ $('#alt').innerHTML='<span class="mut">Não é isso?</span>'+POS.filter(x=>x!==auto).map(x=>`<button type="button" data-k="${x}" aria-pressed="${chosen===x}">${esc(K[x])}</button>`).join('')+(chosen?'<button type="button" data-k="">Voltar à sugestão</button>':'');
+ // progresso da jornada, sem almoço
+ $('#pWork').textContent=fH(w);
+ $('#pBar').style.width=Math.min(100,w/J*100).toFixed(1)+'%';$('#pBar').className=w>J?'x':'';
+ const lt=lu?(lu.b??now)-lu.a:0;
+ $('#pTxt').textContent=w>=J?fH(J)+' completas, '+fH(w-J)+' extras':'Faltam '+fH(J-w)+' para '+fH(J)+(lu?', almoço de '+fH(lt)+' não conta':'');
+ $('#kOut').textContent=f?hm(f.out):done?hm(l[n-1].t):'--:--';
+ $('#kOutL').textContent=done?'saída registrada':'saída prevista';
+ $('#kLunch').textContent=lu?fH(lt):'–';$('#kLunch').className=lu&&lu.b&&lt<cfg.minL*60000?'neg':'';
+ $('#tips').innerHTML=tips(l,now).map(([t,x])=>`<li class="${x?'warn':''}">${esc(t)}</li>`).join('');
+ // linha do dia
+ const hrs=l.map(r=>new Date(r.t).getHours()).concat(f?[new Date(f.out).getHours()]:[]);
+ const lo=Math.min(7,...hrs),hi=Math.min(24,Math.max(19,...hrs.map(h=>h+1)));
+ const base=sod(now),span=(hi-lo)*3600000,x=t=>Math.min(100,Math.max(0,(t-base-lo*3600000)/span*100)).toFixed(2)+'%',seg=(a,b,c)=>`<span class="seg ${c}" style="left:${x(a)};width:calc(${x(b)} - ${x(a)})"></span>`;
+ const stepH=hi-lo>12?3:2;let h='';for(let q=lo;q<=hi;q+=stepH)h+=`<span class="tick" style="left:${((q-lo)/(hi-lo)*100).toFixed(2)}%">${q}h</span>`;
+ let s=null;for(const r of l){if(OPEN(r.k)){if(s==null)s=r.t}else if(s!=null){h+=seg(s,r.t,'');s=null}}
+ if(s!=null)h+=seg(s,now,'open');
+ if(lu)h+=seg(lu.a,lu.b??now,'lu');
+ if(f&&f.out>now)h+=seg(st==='almoco'?Math.max(now,f.back):now,f.out,'fc');
+ h+=`<span class="now" style="left:${x(now)}" title="Agora"></span>`;$('#line').innerHTML=h;
+ $('#marks').innerHTML=n?l.map(r=>`<button class="mk" data-id="${esc(r.id)}"><span><b>${hm(r.t)}</b> ${esc(K[r.k])}${badges(r)}${r.nota?`<span class="note">${esc(r.nota)}</span>`:''}${geoLine(r)}</span><span aria-hidden="true">›</span></button>`).join(''):'<span class="mut">Nenhuma marcação ainda hoje.</span>';
+}
+
+function byDay(list){const g={};for(const r of list)(g[dk(r.t)]??=[]).push(r);return g}
+function renderMonth(){
+ const ml=month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});$('#mLabel').textContent=ml[0].toUpperCase()+ml.slice(1);
+ const g=byDay(regs),now=Date.now(),keys=[...new Set([...Object.keys(g),...Object.keys(byDay(voidedIn()))])].sort().reverse(),J=cfg.jornada*60000;let tot=0,bal=0;
+ $('#days').innerHTML=keys.length?keys.map(k=>{if(!g[k])return dayOnlyVoided(k);const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),isToday=sod(l[0].t)===sod(now),open=!isToday&&OPEN(l[l.length-1].k),s=w-J;tot+=w;bal+=s;
+  const d=new Date(l[0].t).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});
+  const ld=lu&&lu.b?lu.b-lu.a:null;
+  return `<article class="dc"><div class="dh"><b>${esc(d)}${isToday?' · hoje':''}</b><span class="${s>=0?'pos':'neg'}">${sH(s)}</span></div>
+  <div class="chips">${l.map(r=>`<button class="chip${r.ajuste?' aj':''}${r.pend?' pd':''}" data-id="${esc(r.id)}" title="${esc(r.nota||K[r.k])}">${hm(r.t)}<small>${esc(SHORT[r.k])}</small></button>`).join('')}</div>
+  <div class="foot"><span>Trabalhado <b style="color:var(--ink)">${fH(w)}</b></span><span class="${ld!=null&&ld<cfg.minL*60000?'neg':''}">Almoço ${ld!=null?fH(ld):lu?'em curso':'não feito'}</span></div>
+  ${open?'<div class="small neg" style="margin-top:4px">Falta a marcação de saída</div>':''}${dayNotes(k)}</article>`}).join(''):'<div class="empty">Nenhuma marcação neste mês.</div>';
+ $('#sDays').textContent=keys.length;$('#sDays').nextElementSibling.textContent=keys.length===1?'dia':'dias';$('#sTot').textContent=fH(tot);$('#sBal').textContent=sH(bal);$('#sBal').className=bal>=0?'pos':'neg';
+ const cur=new Date();if(month.getMonth()===cur.getMonth()&&month.getFullYear()===cur.getFullYear()){$('#kBal').textContent=sH(bal);$('#kBal').className=bal>=0?'pos':'neg'}
+}
+
+let xBusy=false;
+const isoDay=t=>dk(t);
+function setRange(q){const n=new Date();let a,b;
+ if(q==='mes'){a=new Date(month);b=new Date(month.getFullYear(),month.getMonth()+1,0)}
+ else if(q==='ant'){a=new Date(month.getFullYear(),month.getMonth()-1,1);b=new Date(month.getFullYear(),month.getMonth(),0)}
+ else if(q==='90'){b=n;a=new Date(n.getFullYear(),n.getMonth(),n.getDate()-89)}
+ else{a=new Date(2020,0,1);b=n}
+ $('#xDe').value=q==='tudo'?'':isoDay(a);$('#xAte').value=isoDay(b);
+ for(const x of document.querySelectorAll('#xQuick button'))x.setAttribute('aria-pressed',x.dataset.q===q);xInfo()}
+$('#xQuick').onclick=e=>{const b=e.target.closest('button[data-q]');if(b)setRange(b.dataset.q)};
+for(const id of ['#xDe','#xAte'])$(id).onchange=()=>{for(const x of document.querySelectorAll('#xQuick button'))x.setAttribute('aria-pressed','false');xInfo()};
+function xRange(){const de=$('#xDe').value,ate=$('#xAte').value||isoDay(Date.now());
+ const a=de?parseLocal(de,'00:00'):0,b=parseLocal(ate,'00:00')+86400000;return{a,b,de,ate}}
+function xInfo(){const{de,ate}=xRange();$('#xInfo').textContent=(de?de.split('-').reverse().join('/'):'início')+' até '+ate.split('-').reverse().join('/')}
+const cell=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const dec=ms=>(Math.round(ms/60000)/60).toFixed(2).replace('.',',');
+function buildCsv(list){
+ const g=byDay(list),keys=Object.keys(g).sort(),J=cfg.jornada*60000,now=Date.now();let tot=0,bal=0,lt=0;
+ const head=['Data','Dia da semana','Entrada','Saída almoço','Volta almoço','Saída','Outras marcações','Trabalhado (h:mm)','Trabalhado (horas)','Almoço (h:mm)','Saldo do dia','Ajustes e observações'];
+ const rows=keys.map(k=>{const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),s=w-J;tot+=w;bal+=s;const ld=lu&&lu.b?lu.b-lu.a:0;lt+=ld;
+  const used=new Set(POS.map(x=>l.find(y=>y.k===x)?.id)),pick=x=>{const r=l.find(y=>y.k===x);return r?hm(r.t):''};
+  const extra=l.filter(r=>!used.has(r.id)).map(r=>K[r.k]+' '+hm(r.t)).join(', ');
+  const obs=l.filter(r=>r.ajuste||r.nota).map(r=>K[r.k]+' '+hm(r.t)+(r.ajuste?' ajustada':'')+(r.nota?': '+r.nota:'')).join(' | ');
+  const d=new Date(l[0].t);
+  return [k.split('-').reverse().join('/'),d.toLocaleDateString('pt-BR',{weekday:'long'}),...POS.map(pick),extra,fH(w),dec(w),ld?fH(ld):'',sH(s),obs]});
+ const foot=['Total',keys.length+(keys.length===1?' dia':' dias'),'','','','','',fH(tot),dec(tot),fH(lt),sH(bal),'Jornada de '+fH(J)+' por dia, sem contar o almoço'];
+ return{csv:'﻿'+[head,...rows,[],foot].map(r=>r.map(cell).join(';')).join('\r\n'),days:keys.length,tot,bal}}
+
+// ---------- dados: planilha do Google via Apps Script ----------
+const LS={api:'ponto.api',cache:'ponto.cache',fila:'ponto.fila'};
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const LAB={'Entrada':'entrada','Saída para almoço':'almoco','Volta do almoço':'retorno','Saída':'saida'};
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+let fila=ls.get(LS.fila,[]);
+function parseApi(code){code=String(code||'').trim();const i=code.lastIndexOf('#');if(i<0)return null;const url=code.slice(0,i),chave=code.slice(i+1);
+ if(!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url)||!/^[a-f0-9]{16,64}$/.test(chave))return null;return{url,chave}}
+async function call(acao,dados={},ms=20000){if(!api)throw new Error('sem conexão configurada');
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms);
+ try{const r=await fetch(api.url,{method:'POST',body:JSON.stringify({chave:api.chave,acao,...dados}),signal:ctl.signal,redirect:'follow'});
+  const j=await r.json();if(!j.ok)throw Object.assign(new Error(j.erro||'erro no servidor'),{srv:true});return j}
+ finally{clearTimeout(tm)}}
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
+function fromRows(rows){
+ // linha: ID,Recebido,Data,Hora,ISO,Tipo,Lat,Lng,Prec,Maps,Obs,Origem,Ref,HoraAparelho,HashAnt,Hash
+ const recs=rows.map(r=>({id:r[0],recebido:r[1],t:Date.parse(r[4]),k:LAB[r[5]]||'',lat:num(r[6]),lng:num(r[7]),prec:num(r[8]),nota:r[10],origem:r[11],ref:r[12],hash:r[15]})).filter(r=>r.id&&isFinite(r.t));
+ const base=recs.filter(r=>r.origem!=='correção'&&r.origem!=='anulação');
+ const byRef={};for(const r of recs)if(r.ref)(byRef[r.ref]??=[]).push(r);
+ return base.map(b=>{const cs=byRef[b.id]||[];const last=cs[cs.length-1];
+  const o={...b,ajuste:/ajustado|manual/.test(b.origem),hist:cs};
+  if(last&&last.origem==='anulação')return{...o,anulada:true,motivo:last.nota};
+  if(last&&last.origem==='correção')return{...o,orig:{t:b.t,k:b.k},t:last.t,k:last.k,ajuste:true,motivo:last.nota};
+  return o})}
+function pendRecs(){return fila.filter(f=>f.acao==='bater'||f.acao==='incluir').map(f=>({id:f.id,t:f.aparelho_t??f.quando??f.aparelho,k:f.tipo,nota:f.nota,lat:f.lat,lng:f.lng,prec:f.prec,pend:true,ajuste:f.acao==='incluir'}))}
+function applyPendingEdits(list){
+ for(const f of fila){if(f.acao==='anular'){const r=list.find(x=>x.id===f.ref);if(r){r.anulada=true;r.pend=true}}
+  if(f.acao==='corrigir'){const r=list.find(x=>x.id===f.ref);if(r){r.orig=r.orig||{t:r.t,k:r.k};r.t=f.quando;r.k=f.tipo;r.ajuste=true;r.pend=true}}}
+ return list}
+function rebuild(){
+ const list=applyPendingEdits([...fromRows(rawRows),...pendRecs()]);
+ all=list;const live=list.filter(r=>!r.anulada);
+ today=live.filter(r=>sod(r.t)===sod(Date.now()));
+ const a=month.getTime(),b=new Date(month.getFullYear(),month.getMonth()+1,1).getTime();
+ regs=live.filter(r=>r.t>=a&&r.t<b);
+ renderToday();renderMonth();syncInfo()}
+const voidedIn=()=>{const a=month.getTime(),b=new Date(month.getFullYear(),month.getMonth()+1,1).getTime();return all.filter(r=>r.anulada&&r.t>=a&&r.t<b)};
+function badges(r){let s='';if(r.pend)s+=' <em class="pend">aguardando envio</em>';else if(r.ajuste)s+=' <em>'+(r.orig?'corrigida':'incluída depois')+'</em>';
+ if(r.orig)s+=`<span class="note">Original: ${esc(SHORT[r.orig.k]||'')} ${hm(r.orig.t)}${r.motivo?' · motivo: '+esc(r.motivo):''}</span>`;return s}
+function geoLine(r){if(r.lat==null||r.lng==null)return r.pend||r.origem?.startsWith('importado')?'':'<span class="note">Sem localização</span>';
+ const u='https://www.google.com/maps?q='+r.lat+','+r.lng;return`<a class="geo" href="${esc(u)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ver no mapa${r.prec!=null?' · ±'+Math.round(r.prec)+' m':''}</a>`}
+function dayNotes(k){const l=all.filter(r=>dk(r.t)===k).sort((a,b)=>a.t-b.t);const items=[];
+ for(const r of l){if(r.nota)items.push(`<div><b>${hm(r.t)}</b> ${esc(r.nota)}</div>`);
+  if(r.anulada)items.push(`<div class="neg"><b><s>${hm(r.t)}</s></b> ${esc(SHORT[r.k]||'')} anulada${r.motivo?': '+esc(r.motivo):''}</div>`);
+  if(r.orig&&!r.anulada)items.push(`<div><b>${hm(r.t)}</b> corrigida de ${esc(SHORT[r.orig.k]||'')} ${hm(r.orig.t)}${r.motivo?': '+esc(r.motivo):''}</div>`);
+  if(r.lat!=null)items.push(`<div><b>${hm(r.t)}</b> <a class="geo" href="${esc('https://www.google.com/maps?q='+r.lat+','+r.lng)}" target="_blank" rel="noopener">local no mapa</a></div>`)}
+ return items.length?`<div class="notes">${items.join('')}</div>`:''}
+function dayOnlyVoided(k){const d=new Date(k+'T12:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});return`<article class="dc"><div class="dh"><b>${esc(d)}</b><span class="mut">0h00</span></div>${dayNotes(k)}</article>`}
+
+async function load(quiet){if(!api){$('#who').textContent='Planilha não conectada';showSetup(true);return}
+ try{if(!quiet)$('#syncInfo').textContent='Atualizando…';const j=await call('listar');rawRows=j.linhas||[];sheetUrl=j.planilha||'';
+  ls.set(LS.cache,{rows:rawRows,planilha:sheetUrl,config:j.config,em:Date.now()});
+  if(j.config){for(const k of ['jornada','lIni','lFim','minL'])if(isFinite(+j.config[k])&&j.config[k]!=='')cfg[k]=+j.config[k];setCfgInputs()}
+  lastSync=Date.now();online=true;$('#who').textContent='Planilha conectada'}
+ catch(e){online=false;$('#who').textContent=navigator.onLine?'Planilha fora do ar':'Sem internet';if(e.srv&&/chave/.test(e.message)){msg('A chave da planilha não confere. Cole o código de conexão de novo em Ajustes.');showSetup(true)}}
+ rebuild();await flush()}
+let lastSync=0,online=true,flushing=false;
+async function flush(){if(flushing||!fila.length||!api)return;flushing=true;let changed=false;
+ try{while(fila.length){const f=fila[0];const{acao,...d}=f;
+   try{await call(acao,d,25000)}catch(e){if(e.srv){msg('A planilha recusou uma marcação: '+e.message);fila.shift();ls.set(LS.fila,fila);changed=true;continue}online=false;break}
+   fila.shift();ls.set(LS.fila,fila);changed=true}}
+ finally{flushing=false}
+ if(changed&&!fila.length){await load(true)}else rebuild()}
+function enqueue(op){fila.push(op);ls.set(LS.fila,fila);rebuild();return flush()}
+function syncInfo(){const n=fila.length;$('#syncInfo').textContent=n?`${n} marcaç${n>1?'ões':'ão'} aguardando internet`:lastSync?'Planilha atualizada às '+hm(lastSync):'';
+ $('#syncInfo').className=n?'small neg':'small mut';if(sheetUrl){for(const id of ['#sheetLink','#sheetLink2']){$(id).href=sheetUrl;$(id).hidden=false}}}
+
+// ---------- localização ----------
+function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res({erro:'este aparelho não informa localização'});
+ navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),prec:p.coords.accuracy}),
+  e=>res({erro:e.code===1?'permissão negada':e.code===3?'demorou demais':'GPS indisponível'}),{enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
+
+// ---------- ações ----------
+$('#obsQ').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=$('#obs');const v=t.value.trim();t.value=v?(v.includes(b.textContent)?v:v+', '+b.textContent.toLowerCase()):b.textContent;t.focus()};
+$('#alt').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;chosen=b.dataset.k||null;renderToday()};
+$('#punch').onclick=async()=>{if(!api){location.hash='ajustes';showSetup(true);return}if(busy)return;busy=true;const btn=$('#punch');btn.disabled=true;
+ const t0=Date.now(),k=chosen||suggest(todayList(),t0,cfg),nota=$('#obs').value.trim();
+ btn.querySelector('small').textContent='Obtendo sua localização…';
+ const pos=await getPos();
+ const op={acao:'bater',id:newId(),tipo:k,nota,aparelho:t0,offline:!navigator.onLine,...(pos.erro?{}:pos)};
+ chosen=null;$('#obs').value='';
+ try{navigator.vibrate?.(30)}catch(e){}
+ msg(K[k]+' às '+hm(t0)+(pos.erro?' sem localização ('+pos.erro+').':' com localização ±'+Math.round(pos.prec)+' m.'));
+ if(pos.erro==='permissão negada')$('#tips').insertAdjacentHTML('afterbegin','<li class="warn">Libere a localização: Ajustes do iPhone, Privacidade, Serviços de Localização, Sites do Safari.</li>');
+ busy=false;btn.disabled=false;
+ // se a primeira tentativa falhar, a batida fica na fila marcada como feita sem internet
+ fila.push(op);ls.set(LS.fila,fila);rebuild();
+ try{const{acao:_a,...dd}=op;await call('bater',dd,20000);fila=fila.filter(f=>f.id!==op.id);ls.set(LS.fila,fila);await load(true)}
+ catch(e){if(e.srv){fila=fila.filter(f=>f.id!==op.id);ls.set(LS.fila,fila);msg('A planilha recusou: '+e.message)}
+  else{const f=fila.find(x=>x.id===op.id);if(f){f.offline=true;ls.set(LS.fila,fila)}msg(K[k]+' guardada no aparelho. Será enviada assim que houver internet.')}rebuild()}};
+
+$('#prev').onclick=()=>{month.setMonth(month.getMonth()-1);rebuild();if($('#xQuick [data-q=mes]').getAttribute('aria-pressed')==='true')setRange('mes')};
+$('#next').onclick=()=>{month.setMonth(month.getMonth()+1);rebuild();if($('#xQuick [data-q=mes]').getAttribute('aria-pressed')==='true')setRange('mes')};
+
+const opts=POS.map(k=>`<option value="${k}">${K[k]}</option>`).join('');
+$('#aK').insertAdjacentHTML('beforeend',opts);$('#eK').innerHTML=opts;
+$('#aDate').value=dk(Date.now());
+$('#fAdd').onsubmit=async e=>{e.preventDefault();if(!api)return;const t=parseLocal($('#aDate').value,$('#aTime').value),nota=$('#aNote').value.trim();
+ if(!nota){msg('Informe o motivo da inclusão.');$('#aNote').focus();return}
+ if(t>Date.now()){msg('Não dá para incluir uma marcação no futuro.');return}
+ let k=$('#aK').value;if(!k)k=suggest(all.filter(r=>!r.anulada&&sod(r.t)===sod(t)),t,cfg);
+ enqueue({acao:'incluir',id:newId(),tipo:k,quando:t,nota,aparelho:Date.now()});msg(K[k]+' das '+hm(t)+' incluída, com o motivo registrado.');
+ $('#aNote').value='';$('#aTime').value='';$('#aK').value=''};
+
+function setCfgInputs(){$('#jH').value=Math.floor(cfg.jornada/60);$('#jM').value=cfg.jornada%60;$('#lIni').value=toT(cfg.lIni);$('#lFim').value=toT(cfg.lFim);$('#minL').value=cfg.minL}
+setCfgInputs();
+$('#fJor').onsubmit=async e=>{e.preventDefault();if(!api)return;const j=(+$('#jH').value||0)*60+(+$('#jM').value||0);if(j<=0)return;
+ const nc={jornada:j,lIni:fromT($('#lIni').value),lFim:fromT($('#lFim').value),minL:+$('#minL').value||0};if(nc.lFim<=nc.lIni){msg('O fim da janela do almoço precisa ser depois do início.');return}
+ cfg={...cfg,...nc};rebuild();try{await call('config',{config:nc});msg('Jornada salva na planilha.')}catch(er){msg('Jornada salva neste aparelho. Não consegui gravar na planilha agora.')}};
+
+$('#xGo').onclick=()=>{const{a,b,de,ate}=xRange();const list=all.filter(r=>!r.anulada&&r.t>=a&&r.t<b);
+ if(!list.length){msg('Nenhuma marcação nesse período.');return}
+ const r=buildCsv(list);const blob=new Blob([r.csv],{type:'text/csv;charset=utf-8'});const u=URL.createObjectURL(blob);
+ const el=document.createElement('a');el.href=u;el.download='ponto '+(de||'inicio')+' a '+ate+'.csv';document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+ msg('Arquivo gerado: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')};
+
+$('#vfy').onclick=async()=>{const b=$('#vfy'),out=$('#vfyOut');b.disabled=true;out.textContent='Conferindo a corrente de registros…';out.className='small';
+ try{const j=await call('verificar',{},30000);out.textContent=j.integra?`Tudo certo: ${j.total} registros, nenhum alterado desde que foi gravado.`:`Atenção: a linha ${j.linha} da planilha (ID ${j.id}) foi alterada depois de gravada.`;out.className='small '+(j.integra?'pos':'neg')}
+ catch(e){out.textContent='Não consegui conferir agora: '+e.message;out.className='small neg'}b.disabled=false};
+
+// editar = corrigir ou anular, sempre com motivo; o original nunca é apagado
+let editing=null;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b||!api)return;const r=all.find(x=>x.id===b.dataset.id);if(!r)return;
+ if(r.pend){msg('Essa marcação ainda está aguardando envio. Assim que chegar à planilha, você pode corrigir.');return}
+ if(r.anulada){msg('Essa marcação já foi anulada.');return}
+ editing=r;$('#eDate').value=dk(r.t);$('#eTime').value=hm(r.t);$('#eK').value=r.k;$('#eNote').value='';
+ $('#eTitle').textContent=SHORT[r.k]+' de '+new Date(r.t).toLocaleDateString('pt-BR')+' às '+hm(r.t);$('#dlg').showModal()});
+$('#fEd').onsubmit=e=>{const v=e.submitter?.value;if(v!=='save'||!editing)return;const r=editing,nota=$('#eNote').value.trim();
+ if(!nota){e.preventDefault();$('#eNote').focus();$('#eNote').placeholder='Informe o motivo para corrigir';return}
+ const t=parseLocal($('#eDate').value,$('#eTime').value),k=$('#eK').value;
+ enqueue({acao:'corrigir',id:newId(),ref:r.id,tipo:k,quando:t,nota,aparelho:Date.now()});msg('Correção registrada. O horário original continua na planilha.')};
+$('#eDel').onclick=()=>{const r=editing,nota=$('#eNote').value.trim();if(!r)return;
+ if(!nota){$('#eNote').focus();$('#eNote').placeholder='Informe o motivo para anular';return}
+ $('#dlg').close();enqueue({acao:'anular',id:newId(),ref:r.id,nota,aparelho:Date.now()});msg(SHORT[r.k]+' das '+hm(r.t)+' anulada. O registro original continua na planilha.')};
+
+// conexão
+function showSetup(v){$('#setup').hidden=!v;if(v)$('#setCode').focus?.()}
+$('#fSet').onsubmit=async e=>{e.preventDefault();const p=parseApi($('#setCode').value);const o=$('#setOut');
+ if(!p){o.textContent='Esse código não parece certo. Ele começa com https://script.google.com e termina com # seguido da chave.';return}
+ o.textContent='Testando a conexão…';api=p;
+ try{const j=await call('listar');ls.set(LS.api,p);o.textContent='';showSetup(false);msg('Planilha conectada: '+(j.linhas||[]).length+' registros.');await load()}
+ catch(er){api=ls.get(LS.api,null);o.textContent='Não consegui conectar: '+er.message}};
+$('#chg').onclick=()=>{$('#setCode').value='';showSetup(true)};
+$('#setX').onclick=()=>{if(api)showSetup(false)};
+
+// abas
+const VIEWS=['hoje','historico','ajustes'];
+function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='hoje';
+ for(const x of VIEWS)$('#v-'+x).hidden=x!==v;
+ for(const a of document.querySelectorAll('#tabs a'))a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+ window.scrollTo(0,v==='hoje'?0:$('#top').offsetHeight-8)}
+addEventListener('hashchange',route);route();
+
+// início
+api=ls.get(LS.api,null);
+{const c=ls.get(LS.cache,null);if(c){rawRows=c.rows||[];sheetUrl=c.planilha||'';lastSync=c.em||0;if(c.config)for(const k of ['jornada','lIni','lFim','minL'])if(isFinite(+c.config[k])&&c.config[k]!=='')cfg[k]=+c.config[k];setCfgInputs()}}
+$('#punch').disabled=false;
+rebuild();setRange('mes');load();
+addEventListener('online',()=>{online=true;flush()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){rebuild();if(Date.now()-lastSync>60000)load(true);else flush()}});
+let day=sod(Date.now());setInterval(()=>{if(sod(Date.now())!==day){day=sod(Date.now())}rebuild()},60000);
+
+}
+</script>
+</body>
+</html>
