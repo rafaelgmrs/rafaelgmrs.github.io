@@ -199,7 +199,8 @@ em.pend{color:var(--mag)}.chip.pd{border-style:dashed;border-color:var(--mag)}
    <div class="eh"><h3>Exportar histórico</h3><span class="small mut" id="xInfo"></span></div>
    <div class="qk" id="xQuick"><button type="button" data-q="mes" aria-pressed="true">Mês exibido</button><button type="button" data-q="ant">Mês anterior</button><button type="button" data-q="90">Últimos 90 dias</button><button type="button" data-q="tudo">Tudo</button></div>
    <div class="row"><label class="small mut">De<input type="date" id="xDe"></label><label class="small mut">Até<input type="date" id="xAte"></label></div>
-   <button type="button" id="xGo" class="pri">Baixar planilha (.csv)</button>
+   <button type="button" id="xPdf" class="pri">Baixar espelho de ponto (PDF)</button>
+   <button type="button" id="xGo">Baixar planilha (.csv)</button>
    <a id="sheetLink2" class="btnl" href="#" target="_blank" rel="noopener" hidden>Abrir a planilha do Google</a>
   </div>
   <div class="days" id="days"></div>
@@ -571,6 +572,66 @@ $('#xGo').onclick=()=>{const{a,b,de,ate}=xRange();const list=all.filter(r=>!r.an
  const r=buildCsv(list);const blob=new Blob([r.csv],{type:'text/csv;charset=utf-8'});const u=URL.createObjectURL(blob);
  const el=document.createElement('a');el.href=u;el.download='ponto '+(de||'inicio')+' a '+ate+'.csv';document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
  msg('Arquivo gerado: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')};
+
+
+// ---------- espelho de ponto em PDF ----------
+function loadScript(src){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error('não carregou '+src));document.head.append(s)})}
+async function pdfLibs(){if(!window.jspdf)await loadScript('lib/jspdf.umd.min.js');if(!window.jspdf.jsPDF.API.autoTable)await loadScript('lib/jspdf.plugin.autotable.min.js');return window.jspdf.jsPDF}
+const NOME='Rafael Guimarães Gonçalves';
+const ORIG=o=>!o?'':o==='app'?'App':/sem internet/.test(o)?'App (enviada depois, sem internet)':/manual/.test(o)?'Incluída depois':/importado/.test(o)?'App anterior':o;
+async function makePdf(){
+ const{a,b,de,ate}=xRange();const J=cfg.jornada*60000,now=Date.now();
+ const live=all.filter(r=>!r.anulada&&!r.pend&&r.t>=a&&r.t<b),anul=all.filter(r=>r.anulada&&r.t>=a&&r.t<b);
+ if(!live.length&&!anul.length)throw new Error('nenhuma marcação nesse período');
+ const jsPDF=await pdfLibs();const doc=new jsPDF({unit:'pt',format:'a4'});const W=doc.internal.pageSize.getWidth(),M=36;
+ const g=byDay(live),keys=Object.keys(g).sort();let tot=0,bal=0;
+ let abertos=0;const dias=keys.map(k=>{const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),s=w-J,aberto=sod(l[0].t)===sod(now)&&state(l)!=='fim';tot+=w;if(aberto)abertos++;else bal+=s;const p=x=>{const r=l.find(y=>y.k===x);return r?hm(r.t):''};
+  return[k.split('-').reverse().join('/'),new Date(l[0].t).toLocaleDateString('pt-BR',{weekday:'short'}).replace('.',''),p('entrada'),p('almoco'),p('retorno'),p('saida'),lu&&lu.b?fH(lu.b-lu.a):'',fH(w),aberto?'em andamento':sH(s)]});
+ const fmt=d=>d.split('-').reverse().join('/');
+ // cabeçalho
+ doc.setFillColor(214,18,126);doc.rect(0,0,W,64,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('Espelho de ponto',M,40);
+ doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text('Gerado em '+new Date().toLocaleString('pt-BR'),W-M,40,{align:'right'});
+ doc.setTextColor(19,36,46);doc.setFontSize(11);let y=90;
+ doc.setFont('helvetica','bold');doc.text(NOME,M,y);doc.setFont('helvetica','normal');
+ doc.text('Período: '+(de?fmt(de):fmt(dk(Math.min(...live.map(r=>r.t)))))+' a '+fmt(ate),M,y+16);
+ doc.text('Jornada: '+fH(J)+' por dia, sem contar o almoço',M,y+32);
+ // resumo
+ const box=(x,t,v,c)=>{doc.setFillColor(191,227,238);doc.roundedRect(x,y+48,(W-2*M-20)/3,46,6,6,'F');doc.setFontSize(9);doc.setTextColor(77,100,112);doc.text(t,x+10,y+64);doc.setFontSize(16);doc.setFont('helvetica','bold');doc.setTextColor(...(c||[19,36,46]));doc.text(v,x+10,y+84);doc.setFont('helvetica','normal');doc.setTextColor(19,36,46)};
+ const bw=(W-2*M-20)/3;box(M,'Dias com marcação',String(keys.length));box(M+bw+10,'Horas trabalhadas',fH(tot));box(M+2*(bw+10),'Banco de horas',sH(bal),bal>=0?[29,122,70]:[214,18,126]);
+ y+=110;
+ const head={fillColor:[19,36,46],textColor:255,fontStyle:'bold',fontSize:8.5};
+ doc.autoTable({startY:y,margin:{left:M,right:M},head:[['Data','Dia','Entrada','Saída almoço','Volta almoço','Saída','Almoço','Trabalhado','Saldo']],body:dias,
+  foot:[['Total',keys.length+(keys.length===1?' dia':' dias'),'','','','','',fH(tot),sH(bal)]],styles:{fontSize:9,cellPadding:4},headStyles:head,footStyles:{fillColor:[238,242,245],textColor:[19,36,46],fontStyle:'bold'},
+  didParseCell:d=>{if(d.section==='body'&&d.column.index===8)d.cell.styles.textColor=String(d.cell.raw).startsWith('em')?[77,100,112]:String(d.cell.raw).startsWith('-')?[214,18,126]:[29,122,70]}});
+ // detalhamento
+ y=doc.lastAutoTable.finalY+24;if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();y=50}
+ doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Marcações detalhadas',M,y);doc.setFont('helvetica','normal');
+ const det=[...live,...anul].sort((p,q)=>p.t-q.t).map(r=>{const loc=r.lat!=null?r.lat.toFixed(6)+', '+r.lng.toFixed(6)+(r.prec!=null?' (±'+Math.round(r.prec)+' m)':''):'';
+  let obs=r.nota||'';if(r.orig)obs=(obs?obs+' | ':'')+'Corrigida de '+(SHORT[r.orig.k]||'')+' '+hm(r.orig.t)+(r.motivo?', motivo: '+r.motivo:'');
+  if(r.anulada)obs=(obs?obs+' | ':'')+'ANULADA'+(r.motivo?', motivo: '+r.motivo:'');
+  return{row:[fmt(dk(r.t)),hm(r.t),K[r.k]||'',ORIG(r.origem),loc,obs],url:r.lat!=null?'https://www.google.com/maps?q='+r.lat+','+r.lng:null,anul:r.anulada}});
+ doc.autoTable({startY:y+8,margin:{left:M,right:M},head:[['Data','Hora','Tipo','Origem','Localização','Observação']],body:det.map(d=>d.row),styles:{fontSize:8,cellPadding:3.5,overflow:'linebreak'},headStyles:head,
+  columnStyles:{0:{cellWidth:52},1:{cellWidth:32},2:{cellWidth:70},3:{cellWidth:72},4:{cellWidth:124},5:{cellWidth:'auto'}},
+  didParseCell:d=>{if(d.section==='body'){const it=det[d.row.index];if(it.anul)d.cell.styles.textColor=[150,150,150];if(d.column.index===4&&it.url)d.cell.styles.textColor=[214,18,126]}},
+  didDrawCell:d=>{if(d.section==='body'&&d.column.index===4){const it=det[d.row.index];if(it.url)doc.link(d.cell.x,d.cell.y,d.cell.width,d.cell.height,{url:it.url})}}});
+ // integridade
+ let integ='';try{const j=await call('verificar',{},30000);integ=j.integra?'Conferência de integridade: '+j.total+' registros na planilha, nenhum alterado depois de gravado.':'Atenção: a conferência encontrou alteração na linha '+j.linha+' da planilha.'}catch(e){integ='Conferência de integridade não pôde ser feita agora (sem conexão).'}
+ const lastHash=(rawRows[rawRows.length-1]||[])[15]||'';
+ y=doc.lastAutoTable.finalY+20;if(y>doc.internal.pageSize.getHeight()-80){doc.addPage();y=50}
+ if(abertos){doc.setFontSize(8.5);doc.setTextColor(77,100,112);doc.text('O dia de hoje ainda está em andamento e não entra no banco de horas.',M,y);y+=16}
+ doc.setFontSize(8.5);doc.setTextColor(77,100,112);
+ doc.text(doc.splitTextToSize('Cada marcação é gravada numa planilha do Google com o horário do servidor do Google e uma assinatura SHA-256 encadeada à marcação anterior. Correções e anulações entram como novos registros, com motivo; o registro original nunca é apagado. '+integ,W-2*M),M,y);
+ if(lastHash)doc.text('Última assinatura da corrente: '+lastHash,M,y+40);
+ const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+i+' de '+n,W-M,doc.internal.pageSize.getHeight()-20,{align:'right'});doc.text(NOME+' · espelho de ponto',M,doc.internal.pageSize.getHeight()-20)}
+ const name='Espelho de ponto '+(de||'inicio')+' a '+ate+'.pdf';
+ return{blob:doc.output('blob'),name,days:keys.length,tot}}
+$('#xPdf').onclick=async()=>{const b=$('#xPdf'),old=b.textContent;b.disabled=true;b.textContent='Gerando o PDF…';
+ try{const r=await makePdf();const file=new File([r.blob],r.name,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:r.name})}catch(e){if(e.name!=='AbortError')throw e}}
+  else{const u=URL.createObjectURL(r.blob);const el=document.createElement('a');el.href=u;el.download=r.name;document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),8000)}
+  msg('Espelho de ponto gerado: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')}
+ catch(e){msg('Não consegui gerar o PDF: '+e.message)}
+ finally{b.disabled=false;b.textContent=old}};
 
 $('#vfy').onclick=async()=>{const b=$('#vfy'),out=$('#vfyOut');b.disabled=true;out.textContent='Conferindo a corrente de registros…';out.className='small';
  try{const j=await call('verificar',{},30000);out.textContent=j.integra?`Tudo certo: ${j.total} registros, nenhum alterado desde que foi gravado.`:`Atenção: a linha ${j.linha} da planilha (ID ${j.id}) foi alterada depois de gravada.`;out.className='small '+(j.integra?'pos':'neg')}
