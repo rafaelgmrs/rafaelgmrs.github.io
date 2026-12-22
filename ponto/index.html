@@ -239,6 +239,11 @@ dialog::backdrop{background:#0008}
     <button>Salvar jornada</button>
    </form>
    <div class="box">
+    <h3>Exportar histórico</h3>
+    <span class="mut small">Baixe um arquivo .csv do período que quiser ou abra a planilha do Google com todos os registros.</span>
+    <button type="button" id="goExp" class="pri">Exportar histórico</button>
+   </div>
+   <div class="box">
     <h3>Planilha e integridade</h3>
     <span class="small" id="syncInfo"></span>
     <a id="sheetLink" class="btnl" href="#" target="_blank" rel="noopener" hidden>Abrir a planilha do Google</a>
@@ -593,6 +598,7 @@ $('#fSet').onsubmit=async e=>{e.preventDefault();const p=parseApi($('#setCode').
  o.textContent='Testando a conexão…';api=p;
  try{const j=await call('listar');ls.set(LS.api,p);o.textContent='';showSetup(false);msg('Planilha conectada: '+(j.linhas||[]).length+' registros.');await load()}
  catch(er){api=ls.get(LS.api,null);o.textContent='Não consegui conectar: '+er.message}};
+$('#goExp').onclick=()=>{location.hash='historico';setTimeout(()=>$('#exp').scrollIntoView({behavior:'smooth',block:'start'}),60)};
 $('#chg').onclick=()=>{$('#setCode').value='';showSetup(true)};
 $('#setX').onclick=()=>{if(api)showSetup(false)};
 
