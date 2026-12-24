@@ -631,26 +631,34 @@ async function makePdf(){
  doc.autoTable({startY:y,margin:{left:M,right:M},head:[['Data','Dia','Entrada','Saída almoço','Volta almoço','Saída','Almoço','Trabalhado','Saldo']],body:dias,
   foot:[['Total',keys.length+(keys.length===1?' dia':' dias'),'','','','','',fH(tot),sH(bal)]],styles:{fontSize:9,cellPadding:4},headStyles:head,footStyles:{fillColor:[238,242,245],textColor:[19,36,46],fontStyle:'bold'},
   didParseCell:d=>{if(d.section==='body'&&d.column.index===8)d.cell.styles.textColor=String(d.cell.raw).startsWith('em')?[77,100,112]:String(d.cell.raw).startsWith('-')?[214,18,126]:[29,122,70]}});
- // detalhamento
- y=doc.lastAutoTable.finalY+24;if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();y=50}
- doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('Marcações detalhadas',M,y);doc.setFont('helvetica','normal');
- const det=[...live,...anul].sort((p,q)=>p.t-q.t).map(r=>{const loc=r.lat!=null?r.lat.toFixed(6)+', '+r.lng.toFixed(6)+(r.prec!=null?' (±'+Math.round(r.prec)+' m)':''):'';
-  let obs=r.nota||'';if(r.orig)obs=(obs?obs+' | ':'')+'Corrigida de '+(SHORT[r.orig.k]||'')+' '+hm(r.orig.t)+(r.motivo?', motivo: '+r.motivo:'');
-  if(r.anulada)obs=(obs?obs+' | ':'')+'ANULADA'+(r.motivo?', motivo: '+r.motivo:'');
-  return{row:[fmt(dk(r.t)),hm(r.t),K[r.k]||'',ORIG(r.origem),loc,obs],url:r.lat!=null?'https://www.google.com/maps?q='+r.lat+','+r.lng:null,anul:r.anulada}});
- doc.autoTable({startY:y+8,margin:{left:M,right:M},head:[['Data','Hora','Tipo','Origem','Localização','Observação']],body:det.map(d=>d.row),styles:{fontSize:8,cellPadding:3.5,overflow:'linebreak'},headStyles:head,
-  columnStyles:{0:{cellWidth:52},1:{cellWidth:32},2:{cellWidth:70},3:{cellWidth:72},4:{cellWidth:124},5:{cellWidth:'auto'}},
-  didParseCell:d=>{if(d.section==='body'){const it=det[d.row.index];if(it.anul)d.cell.styles.textColor=[150,150,150];if(d.column.index===4&&it.url)d.cell.styles.textColor=[214,18,126]}},
-  didDrawCell:d=>{if(d.section==='body'&&d.column.index===4){const it=det[d.row.index];if(it.url)doc.link(d.cell.x,d.cell.y,d.cell.width,d.cell.height,{url:it.url})}}});
+ // detalhamento: uma linha por dia, uma coluna por marcação, com a localização na célula
+ doc.addPage('a4','landscape');const LW=doc.internal.pageSize.getWidth();y=46;
+ doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(19,36,46);doc.text('Marcações detalhadas',M,y);
+ doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(77,100,112);doc.text('Toque na localização para abrir o ponto no Google Maps.',M,y+14);
+ const allDays=[...new Set([...live,...anul].map(r=>dk(r.t)))].sort();const links={};
+ const cel=r=>{if(!r)return'';let t=hm(r.t)+(r.ajuste?(r.orig?'  (corrigida)':'  (incluída depois)'):'');if(r.lat!=null)t+='\n'+r.lat.toFixed(6)+', '+r.lng.toFixed(6)+(r.prec!=null?'\n±'+Math.round(r.prec)+' m':'');else if(!/importado/.test(r.origem||''))t+='\nsem localização';return t};
+ const detRows=allDays.map((k,ri)=>{const l=typed(live.filter(r=>dk(r.t)===k)),usados=new Set();
+  const cols=POS.map((x,ci)=>{const r=l.find(y=>y.k===x&&!usados.has(y.id));if(r){usados.add(r.id);if(r.lat!=null)links[ri+':'+(ci+1)]='https://www.google.com/maps?q='+r.lat+','+r.lng}return cel(r)});
+  const obs=[];for(const r of l){if(r.nota)obs.push(hm(r.t)+' '+r.nota);if(r.orig)obs.push(hm(r.t)+' corrigida de '+(SHORT[r.orig.k]||'')+' '+hm(r.orig.t)+(r.motivo?' ('+r.motivo+')':''))}
+  for(const r of l.filter(y=>!usados.has(y.id)))obs.push('Outra marcação: '+(K[r.k]||'')+' '+hm(r.t)+(r.lat!=null?' em '+r.lat.toFixed(5)+', '+r.lng.toFixed(5):''));
+  for(const r of anul.filter(y=>dk(y.t)===k))obs.push('Anulada: '+(K[r.k]||'')+' '+hm(r.t)+(r.motivo?' ('+r.motivo+')':''));
+  const d=new Date(parseLocal(k,'12:00'));
+  return[fmt(k)+'\n'+d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')+(diaEsp(d.getTime())?(diaEsp(d.getTime()).tipo==='meio'?'\nmeio período':'\nferiado'):''),...cols,obs.join('\n')]});
+ doc.autoTable({startY:y+24,margin:{left:M,right:M},head:[['Data','Entrada','Saída para almoço','Volta do almoço','Saída','Observações']],body:detRows,
+  styles:{fontSize:8,cellPadding:4,overflow:'linebreak',valign:'top',lineColor:[220,226,230],lineWidth:0.5},headStyles:head,
+  columnStyles:{0:{cellWidth:62,fontStyle:'bold'},1:{cellWidth:118},2:{cellWidth:118},3:{cellWidth:118},4:{cellWidth:118},5:{cellWidth:'auto'}},
+  didParseCell:d=>{if(d.section==='body'&&links[d.row.index+':'+d.column.index])d.cell.styles.textColor=[214,18,126]},
+  didDrawCell:d=>{if(d.section==='body'){const u=links[d.row.index+':'+d.column.index];if(u)doc.link(d.cell.x,d.cell.y,d.cell.width,d.cell.height,{url:u})}}});
  // integridade
  let integ='';try{const j=await call('verificar',{},30000);integ=j.integra?'Conferência de integridade: '+j.total+' registros na planilha, nenhum alterado depois de gravado.':'Atenção: a conferência encontrou alteração na linha '+j.linha+' da planilha.'}catch(e){integ='Conferência de integridade não pôde ser feita agora (sem conexão).'}
  const lastHash=(rawRows[rawRows.length-1]||[])[15]||'';
  y=doc.lastAutoTable.finalY+20;if(y>doc.internal.pageSize.getHeight()-80){doc.addPage();y=50}
  if(abertos){doc.setFontSize(8.5);doc.setTextColor(77,100,112);doc.text('O dia de hoje ainda está em andamento e não entra no banco de horas.',M,y);y+=16}
  doc.setFontSize(8.5);doc.setTextColor(77,100,112);
- doc.text(doc.splitTextToSize('Cada marcação é gravada numa planilha do Google com o horário do servidor do Google e uma assinatura SHA-256 encadeada à marcação anterior. Correções e anulações entram como novos registros, com motivo; o registro original nunca é apagado. '+integ,W-2*M),M,y);
+ const PW=doc.internal.pageSize.getWidth();
+ doc.text(doc.splitTextToSize('Cada marcação é gravada numa planilha do Google com o horário do servidor do Google e uma assinatura SHA-256 encadeada à marcação anterior. Correções e anulações entram como novos registros, com motivo; o registro original nunca é apagado. '+integ,PW-2*M),M,y);
  if(lastHash)doc.text('Última assinatura da corrente: '+lastHash,M,y+40);
- const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+i+' de '+n,W-M,doc.internal.pageSize.getHeight()-20,{align:'right'});doc.text(NOME+' · espelho de ponto',M,doc.internal.pageSize.getHeight()-20)}
+ const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);const pw=doc.internal.pageSize.getWidth();doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+i+' de '+n,pw-M,doc.internal.pageSize.getHeight()-20,{align:'right'});doc.text(NOME+' · espelho de ponto',M,doc.internal.pageSize.getHeight()-20)}
  const name='Espelho de ponto '+(de||'inicio')+' a '+ate+'.pdf';
  return{blob:doc.output('blob'),name,days:keys.length,tot}}
 $('#xPdf').onclick=async()=>{const b=$('#xPdf'),old=b.textContent;b.disabled=true;b.textContent='Gerando o PDF…';
