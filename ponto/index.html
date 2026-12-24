@@ -79,7 +79,7 @@ input::-webkit-date-and-time-value{text-align:start;min-height:1.5em}
   <div class="brand"><h1>Ponto</h1><span class="mut small" id="who">Conectando…</span></div>
   <div>
    <div class="clk"><div id="clock">--:--<span>--</span></div></div>
-   <div id="date"></div>
+   <div id="date"></div><div id="dayTag" class="small" style="font-weight:600;color:var(--br)"></div>
    <div id="state"><i></i><span>Fora do expediente</span></div>
   </div>
   <div class="side">
@@ -240,6 +240,14 @@ dialog::backdrop{background:#0008}
     <button>Salvar jornada</button>
    </form>
    <div class="box">
+    <h3>Feriados e meio período</h3>
+    <span class="mut small">Feriados nacionais e de Uberlândia já vêm cadastrados. Neles a jornada esperada é 0h e, no meio período, metade da jornada. A diferença não sai do seu banco de horas.</span>
+    <div id="calList" class="small"></div>
+    <div class="row"><input type="date" id="cDate" aria-label="Data"><select id="cTipo" aria-label="Tipo"><option value="feriado">Feriado</option><option value="meio">Meio período</option><option value="normal">Dia normal</option></select></div>
+    <input id="cNome" placeholder="Nome (ex.: ponte da empresa)" maxlength="60" aria-label="Nome do dia">
+    <button type="button" id="cAdd">Salvar dia</button>
+   </div>
+   <div class="box">
     <h3>Exportar histórico</h3>
     <span class="mut small">Baixe um arquivo .csv do período que quiser ou abra a planilha do Google com todos os registros.</span>
     <button type="button" id="goExp" class="pri">Exportar histórico</button>
@@ -329,6 +337,24 @@ function typed(list){return [...list].sort((a,b)=>a.t-b.t).map((r,i)=>({...r,k:K
 function worked(list,now){let w=0,st=null;for(const r of typed(list)){if(OPEN(r.k)){if(st==null)st=r.t}else if(st!=null){w+=r.t-st;st=null}}if(st!=null&&sod(st)===sod(now))w+=Math.max(0,now-st);return w}
 function lunchOf(list){const l=typed(list),a=l.find(r=>r.k==='almoco');if(!a)return null;const b=l.find(r=>r.k==='retorno'&&r.t>a.t)||l.find(r=>r.t>a.t&&r.k!=='almoco');return{a:a.t,b:b?.t,semVolta:!!b&&b.k!=='retorno'}}
 
+
+// ---------- calendário: feriados e meio período ----------
+function pascoa(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=(h+l-7*m+114)%31+1;return new Date(y,mo-1,da)}
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const calCache={};
+function feriadosAno(y){if(calCache[y])return calCache[y];const o={},put=(d,tipo,nome)=>{o[dk(d)]={tipo,nome}},F=(m,d)=>new Date(y,m-1,d),P=pascoa(y);
+ put(F(1,1),'feriado','Confraternização Universal');put(addD(P,-48),'feriado','Carnaval');put(addD(P,-47),'feriado','Carnaval');put(addD(P,-2),'feriado','Sexta-feira Santa');
+ put(F(4,21),'feriado','Tiradentes');put(F(5,1),'feriado','Dia do Trabalho');put(addD(P,60),'feriado','Corpus Christi (Uberlândia)');
+ put(F(8,15),'feriado','Nossa Senhora da Abadia (Uberlândia)');put(F(8,31),'feriado','Aniversário de Uberlândia');put(F(9,7),'feriado','Independência');
+ put(F(10,12),'feriado','Nossa Senhora Aparecida');put(F(11,2),'feriado','Finados');put(F(11,15),'feriado','Proclamação da República');put(F(11,20),'feriado','Consciência Negra');
+ put(F(12,24),'meio','Véspera de Natal');put(F(12,25),'feriado','Natal');put(F(12,31),'meio','Véspera de Ano-Novo');
+ return calCache[y]=o}
+let diasCustom=(()=>{try{return JSON.parse(localStorage.getItem('ponto.dias'))||{}}catch(e){return{}}})();
+function diaEsp(t){const k=dk(t);if(diasCustom[k])return diasCustom[k].tipo==='normal'?null:diasCustom[k];return feriadosAno(new Date(t).getFullYear())[k]||null}
+// minutos de jornada esperados no dia: fim de semana e feriado 0, meio período metade
+function jorDia(t){const e=diaEsp(t);if(e&&e.tipo==='feriado')return 0;if(e&&e.tipo==='meio')return Math.round(cfg.jornada/2);const wd=new Date(t).getDay();if(wd===0||wd===6)return 0;return cfg.jornada}
+function tagDia(t){const e=diaEsp(t);if(e)return e.nome+(e.tipo==='meio'?' · meio período':' · feriado');const wd=new Date(t).getDay();return wd===0||wd===6?'Fim de semana':''}
+
 // A inteligência: depois da entrada o padrão é o almoço; vira saída se o turno começou
 // depois do início da janela de almoço, se a janela já passou ou se a jornada está quase completa
 function suggest(list,t,c){
@@ -337,16 +363,17 @@ function suggest(list,t,c){
  if(last.k==='almoco')return'retorno';
  if(last.k==='retorno')return'saida';
  if(l.some(r=>r.k==='almoco'))return'saida';
- const h=mins(t),w=worked(l,t)/60000,ent=l.find(r=>r.k==='entrada');
+ const h=mins(t),w=worked(l,t)/60000,ent=l.find(r=>r.k==='entrada'),jd=jorDia(t);
+ if(jd<=Math.round(cfg.jornada/2))return'saida';
  if(ent&&mins(ent.t)>=c.lIni)return'saida';
  if(h>c.lFim)return'saida';
- if(w>=c.jornada*0.75)return'saida';
+ if(w>=jd*0.75)return'saida';
  return'almoco';
 }
 function state(list){const l=typed(list),last=l[l.length-1];if(!last)return'fora';if(OPEN(last.k))return'trab';if(last.k==='almoco')return'almoco';return'fim'}
 function forecast(list,now){
  const l=typed(list),st=state(l);if(st==='fora'||st==='fim')return null;
- const rem=cfg.jornada*60000-worked(l,now),lu=lunchOf(l),min=cfg.minL*60000;
+ const rem=jorDia(now)*60000-worked(l,now),lu=lunchOf(l),min=cfg.minL*60000;
  if(st==='almoco')return{back:lu.a+min,out:Math.max(now,lu.a+min)+Math.max(0,rem)};
  const need=!lu&&suggest(l,now,cfg)==='almoco';
  return{out:now+rem+(need&&rem>0?min:0),lunchPending:need};
@@ -356,8 +383,8 @@ function tips(list,now){
  if(st==='almoco'){const left=lu.a+cfg.minL*60000-now;out.push(left>0?['Volta mínima às '+hm(lu.a+cfg.minL*60000)+', faltam '+fH(left)]:['Intervalo mínimo cumprido, já pode voltar'])}
  if(lu&&lu.b&&lu.b-lu.a<cfg.minL*60000)out.push(['Almoço de '+fH(lu.b-lu.a)+', abaixo do mínimo de '+fH(cfg.minL*60000),1]);
  if(st==='trab'&&!lu&&w>6*3600000)out.push(['Mais de 6h seguidas sem intervalo',1]);
- if(st==='trab'&&f){if(f.lunchPending)out.push(['A saída prevista já soma '+fH(cfg.minL*60000)+' de almoço, que não conta como trabalho']);if(now>f.out)out.push(['Você já completou '+fH(cfg.jornada*60000)+', agora é hora extra',1])}
- if(w>cfg.jornada*60000+2*3600000)out.push(['Mais de 2h extras hoje',1]);
+ if(st==='trab'&&f){if(f.lunchPending)out.push(['A saída prevista já soma '+fH(cfg.minL*60000)+' de almoço, que não conta como trabalho']);if(now>f.out)out.push([jorDia(now)?'Você já completou '+fH(jorDia(now)*60000)+', agora é hora extra':'Hoje é '+tagDia(now).toLowerCase()+': todo o tempo trabalhado conta como hora extra',1])}
+ if(w>jorDia(now)*60000+2*3600000)out.push(['Mais de 2h extras hoje',1]);
  return out;
 }
 
@@ -370,7 +397,7 @@ function tick(){const d=new Date();$('#clock').innerHTML=pad(d.getHours())+':'+p
 setInterval(tick,1000);tick();
 
 function renderToday(){
- const now=Date.now(),l=typed(todayList()),n=l.length,w=worked(l,now),st=state(l),f=forecast(l,now),lu=lunchOf(l),J=cfg.jornada*60000;
+ const now=Date.now(),l=typed(todayList()),n=l.length,w=worked(l,now),st=state(l),f=forecast(l,now),lu=lunchOf(l),J=jorDia(now)*60000;
  const auto=suggest(l,now,cfg),k=chosen||auto,first=x=>l.find(r=>r.k===x),done=st==='fim';
  $('#state').className=st==='trab'?'on':st==='almoco'?'lunch':'';
  $('#state span').textContent=st==='fora'?'Fora do expediente':st==='trab'?'Trabalhando desde '+hm(l[n-1].t):st==='almoco'?'No almoço desde '+hm(lu.a):'Expediente encerrado às '+hm(l[n-1].t);
@@ -392,9 +419,10 @@ function renderToday(){
  $('#alt').innerHTML='<span class="mut">Não é isso?</span>'+POS.filter(x=>x!==auto).map(x=>`<button type="button" data-k="${x}" aria-pressed="${chosen===x}">${esc(K[x])}</button>`).join('')+(chosen?'<button type="button" data-k="">Voltar à sugestão</button>':'');
  // progresso da jornada, sem almoço
  $('#pWork').textContent=fH(w);
- $('#pBar').style.width=Math.min(100,w/J*100).toFixed(1)+'%';$('#pBar').className=w>J?'x':'';
+ $('#pBar').style.width=(J?Math.min(100,w/J*100):(w?100:0)).toFixed(1)+'%';$('#pBar').className=w>J?'x':'';
  const lt=lu?(lu.b??now)-lu.a:0;
- $('#pTxt').textContent=w>=J?fH(J)+' completas, '+fH(w-J)+' extras':'Faltam '+fH(J-w)+' para '+fH(J)+(lu?', almoço de '+fH(lt)+' não conta':'');
+ if($('#dayTag'))$('#dayTag').textContent=tagDia(now);
+ $('#pTxt').textContent=J===0?'Hoje não tem jornada ('+tagDia(now).toLowerCase()+'). Tudo o que trabalhar é hora extra.':w>=J?fH(J)+' completas, '+fH(w-J)+' extras':'Faltam '+fH(J-w)+' para '+fH(J)+(lu?', almoço de '+fH(lt)+' não conta':'');
  $('#kOut').textContent=f?hm(f.out):done?hm(l[n-1].t):'--:--';
  $('#kOutL').textContent=done?'saída registrada':'saída prevista';
  $('#kLunch').textContent=lu?fH(lt):'–';$('#kLunch').className=lu&&lu.b&&lt<cfg.minL*60000?'neg':'';
@@ -417,10 +445,10 @@ function byDay(list){const g={};for(const r of list)(g[dk(r.t)]??=[]).push(r);re
 function renderMonth(){
  const ml=month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});$('#mLabel').textContent=ml[0].toUpperCase()+ml.slice(1);
  const g=byDay(regs),now=Date.now(),keys=[...new Set([...Object.keys(g),...Object.keys(byDay(voidedIn()))])].sort().reverse(),J=cfg.jornada*60000;let tot=0,bal=0;
- $('#days').innerHTML=keys.length?keys.map(k=>{if(!g[k])return dayOnlyVoided(k);const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),isToday=sod(l[0].t)===sod(now),open=!isToday&&OPEN(l[l.length-1].k),s=w-J;tot+=w;bal+=s;
+ $('#days').innerHTML=keys.length?keys.map(k=>{if(!g[k])return dayOnlyVoided(k);const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),isToday=sod(l[0].t)===sod(now),open=!isToday&&OPEN(l[l.length-1].k),s=w-jorDia(l[0].t)*60000;tot+=w;bal+=s;
   const d=new Date(l[0].t).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});
   const ld=lu&&lu.b?lu.b-lu.a:null;
-  return `<article class="dc"><div class="dh"><b>${esc(d)}${isToday?' · hoje':''}</b><span class="${s>=0?'pos':'neg'}">${sH(s)}</span></div>
+  return `<article class="dc"><div class="dh"><b>${esc(d)}${isToday?' · hoje':''}</b>${tagDia(l[0].t)?`<span class="small mut" style="display:block;font-weight:400;text-transform:none">${esc(tagDia(l[0].t))}</span>`:''}<span class="${s>=0?'pos':'neg'}">${sH(s)}</span></div>
   <div class="chips">${l.map(r=>`<button class="chip${r.ajuste?' aj':''}${r.pend?' pd':''}" data-id="${esc(r.id)}" title="${esc(r.nota||K[r.k])}">${hm(r.t)}<small>${esc(SHORT[r.k])}</small></button>`).join('')}</div>
   <div class="foot"><span>Trabalhado <b style="color:var(--ink)">${fH(w)}</b></span><span class="${ld!=null&&ld<cfg.minL*60000?'neg':''}">Almoço ${ld!=null?fH(ld):lu?'em curso':'não feito'}</span></div>
   ${open?'<div class="small neg" style="margin-top:4px">Falta a marcação de saída</div>':''}${dayNotes(k)}</article>`}).join(''):'<div class="empty">Nenhuma marcação neste mês.</div>';
@@ -447,7 +475,7 @@ const dec=ms=>(Math.round(ms/60000)/60).toFixed(2).replace('.',',');
 function buildCsv(list){
  const g=byDay(list),keys=Object.keys(g).sort(),J=cfg.jornada*60000,now=Date.now();let tot=0,bal=0,lt=0;
  const head=['Data','Dia da semana','Entrada','Saída almoço','Volta almoço','Saída','Outras marcações','Trabalhado (h:mm)','Trabalhado (horas)','Almoço (h:mm)','Saldo do dia','Ajustes e observações'];
- const rows=keys.map(k=>{const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),s=w-J;tot+=w;bal+=s;const ld=lu&&lu.b?lu.b-lu.a:0;lt+=ld;
+ const rows=keys.map(k=>{const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),s=w-jorDia(l[0].t)*60000;tot+=w;bal+=s;const ld=lu&&lu.b?lu.b-lu.a:0;lt+=ld;
   const used=new Set(POS.map(x=>l.find(y=>y.k===x)?.id)),pick=x=>{const r=l.find(y=>y.k===x);return r?hm(r.t):''};
   const extra=l.filter(r=>!used.has(r.id)).map(r=>K[r.k]+' '+hm(r.t)).join(', ');
   const obs=l.filter(r=>r.ajuste||r.nota).map(r=>K[r.k]+' '+hm(r.t)+(r.ajuste?' ajustada':'')+(r.nota?': '+r.nota:'')).join(' | ');
@@ -585,8 +613,8 @@ async function makePdf(){
  if(!live.length&&!anul.length)throw new Error('nenhuma marcação nesse período');
  const jsPDF=await pdfLibs();const doc=new jsPDF({unit:'pt',format:'a4'});const W=doc.internal.pageSize.getWidth(),M=36;
  const g=byDay(live),keys=Object.keys(g).sort();let tot=0,bal=0;
- let abertos=0;const dias=keys.map(k=>{const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),s=w-J,aberto=sod(l[0].t)===sod(now)&&state(l)!=='fim';tot+=w;if(aberto)abertos++;else bal+=s;const p=x=>{const r=l.find(y=>y.k===x);return r?hm(r.t):''};
-  return[k.split('-').reverse().join('/'),new Date(l[0].t).toLocaleDateString('pt-BR',{weekday:'short'}).replace('.',''),p('entrada'),p('almoco'),p('retorno'),p('saida'),lu&&lu.b?fH(lu.b-lu.a):'',fH(w),aberto?'em andamento':sH(s)]});
+ let abertos=0;const dias=keys.map(k=>{const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),s=w-jorDia(l[0].t)*60000,aberto=sod(l[0].t)===sod(now)&&state(l)!=='fim';tot+=w;if(aberto)abertos++;else bal+=s;const p=x=>{const r=l.find(y=>y.k===x);return r?hm(r.t):''};
+  return[k.split('-').reverse().join('/'),new Date(l[0].t).toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')+(diaEsp(l[0].t)?(diaEsp(l[0].t).tipo==='meio'?' (meio período)':' (feriado)'):''),p('entrada'),p('almoco'),p('retorno'),p('saida'),lu&&lu.b?fH(lu.b-lu.a):'',fH(w),aberto?'em andamento':sH(s)]});
  const fmt=d=>d.split('-').reverse().join('/');
  // cabeçalho
  doc.setFillColor(214,18,126);doc.rect(0,0,W,64,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('Espelho de ponto',M,40);
@@ -594,7 +622,7 @@ async function makePdf(){
  doc.setTextColor(19,36,46);doc.setFontSize(11);let y=90;
  doc.setFont('helvetica','bold');doc.text(NOME,M,y);doc.setFont('helvetica','normal');
  doc.text('Período: '+(de?fmt(de):fmt(dk(Math.min(...live.map(r=>r.t)))))+' a '+fmt(ate),M,y+16);
- doc.text('Jornada: '+fH(J)+' por dia, sem contar o almoço',M,y+32);
+ doc.text('Jornada: '+fH(J)+' por dia, sem contar o almoço. Feriados e fins de semana: 0h. Meio período: '+fH(J/2)+'.',M,y+32);
  // resumo
  const box=(x,t,v,c)=>{doc.setFillColor(191,227,238);doc.roundedRect(x,y+48,(W-2*M-20)/3,46,6,6,'F');doc.setFontSize(9);doc.setTextColor(77,100,112);doc.text(t,x+10,y+64);doc.setFontSize(16);doc.setFont('helvetica','bold');doc.setTextColor(...(c||[19,36,46]));doc.text(v,x+10,y+84);doc.setFont('helvetica','normal');doc.setTextColor(19,36,46)};
  const bw=(W-2*M-20)/3;box(M,'Dias com marcação',String(keys.length));box(M+bw+10,'Horas trabalhadas',fH(tot));box(M+2*(bw+10),'Banco de horas',sH(bal),bal>=0?[29,122,70]:[214,18,126]);
@@ -632,6 +660,21 @@ $('#xPdf').onclick=async()=>{const b=$('#xPdf'),old=b.textContent;b.disabled=tru
   msg('Espelho de ponto gerado: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')}
  catch(e){msg('Não consegui gerar o PDF: '+e.message)}
  finally{b.disabled=false;b.textContent=old}};
+
+
+// lista de feriados nos Ajustes
+function renderCal(){const hoje=sod(Date.now()),y=new Date().getFullYear(),itens=[];
+ for(const yy of [y,y+1]){const base=feriadosAno(yy);for(const k of Object.keys(base))itens.push({k,...base[k],orig:'padrao'})}
+ for(const k of Object.keys(diasCustom))itens.push({k,...diasCustom[k],orig:'meu'});
+ const map={};for(const it of itens){if(it.orig==='meu'||!map[it.k])map[it.k]=it}
+ const lista=Object.values(map).filter(it=>parseLocal(it.k,'12:00')>=hoje).sort((a,b)=>a.k.localeCompare(b.k)).slice(0,14);
+ $('#calList').innerHTML=lista.map(it=>{const d=new Date(parseLocal(it.k,'12:00'));const lab=d.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',year:'2-digit'});
+  const t=it.tipo==='meio'?'meio período':it.tipo==='normal'?'dia normal':'feriado';
+  return`<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--ln)"><span><b>${esc(lab)}</b> ${esc(it.nome||'')} <em style="font-style:normal;color:var(--br)">${t}</em></span>${it.orig==='meu'?`<button type="button" data-cdel="${esc(it.k)}" style="min-height:30px;padding:0 10px;font-size:13px">Remover</button>`:''}</div>`}).join('')||'<span class="mut">Nenhuma data cadastrada à frente.</span>'}
+$('#calList').onclick=e=>{const b=e.target.closest('[data-cdel]');if(!b)return;delete diasCustom[b.dataset.cdel];ls.set('ponto.dias',diasCustom);renderCal();rebuild()};
+$('#cAdd').onclick=()=>{const k=$('#cDate').value;if(!k){msg('Escolha a data.');return}const tipo=$('#cTipo').value,nome=$('#cNome').value.trim()||(tipo==='meio'?'Meio período':tipo==='normal'?'Dia normal':'Feriado');
+ diasCustom[k]={tipo,nome};ls.set('ponto.dias',diasCustom);$('#cNome').value='';renderCal();rebuild();msg(new Date(parseLocal(k,'12:00')).toLocaleDateString('pt-BR')+' salvo como '+(tipo==='meio'?'meio período':tipo==='normal'?'dia normal':'feriado')+'.')};
+renderCal();
 
 $('#vfy').onclick=async()=>{const b=$('#vfy'),out=$('#vfyOut');b.disabled=true;out.textContent='Conferindo a corrente de registros…';out.className='small';
  try{const j=await call('verificar',{},30000);out.textContent=j.integra?`Tudo certo: ${j.total} registros, nenhum alterado desde que foi gravado.`:`Atenção: a linha ${j.linha} da planilha (ID ${j.id}) foi alterada depois de gravada.`;out.className='small '+(j.integra?'pos':'neg')}
