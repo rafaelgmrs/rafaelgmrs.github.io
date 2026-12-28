@@ -70,6 +70,12 @@ input::-webkit-date-and-time-value{text-align:start;min-height:1.5em}
 .note{display:block;font-size:14px;color:var(--mut);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .notes{display:grid;gap:4px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln);font-size:14px}
 .notes b{font-variant-numeric:tabular-nums}
+.obs .qk button.add{border-style:dashed}
+.obs.need .qk{outline:2px solid var(--mag);outline-offset:4px;border-radius:12px}
+.mk .geo{display:block;margin-top:2px}
+.mk em.mod{color:var(--mag)}
+.mod{font-style:normal;font-size:13px;font-weight:600;color:var(--mag);margin-left:6px;white-space:nowrap}
+.mlist{display:flex;flex-wrap:wrap;gap:6px}.mlist span{display:inline-flex;align-items:center;gap:4px;padding:4px 6px 4px 12px;border:1px solid var(--ln);border-radius:99px;font-size:14px}.mlist span button{min-height:28px;min-width:28px;padding:0;border:0;background:none;font-size:16px}
 #msg{min-height:22px;margin-top:8px;font-size:14px;font-weight:600}
 #msg button{min-height:32px;padding:0 10px;margin-left:8px;border-color:currentColor;font-size:14px}
 @media(min-width:900px){#top .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:40px;align-items:end}.brand{grid-column:1/-1}#top .side{grid-row:2/span 3;grid-column:2}}
@@ -84,10 +90,11 @@ input::-webkit-date-and-time-value{text-align:start;min-height:1.5em}
   </div>
   <div class="side">
    <button id="punch" disabled><span class="eye">Carregando…</span><span class="act">Registrar entrada do dia</span><small>Conectando à sua conta</small></button>
-   <div class="obs">
+   <div class="obs" id="modBox">
+    <span class="small" style="font-weight:600" id="modL">Onde você está trabalhando (obrigatório)</span>
+    <div class="qk" id="modQ" role="group" aria-labelledby="modL"></div>
     <label for="obs" class="small">Observação desta marcação (opcional)</label>
-    <textarea id="obs" rows="2" maxlength="280" placeholder="Ex.: em viagem para BH, reunião no cliente"></textarea>
-    <div class="qk" id="obsQ"><button type="button">Em viagem</button><button type="button">No cliente</button><button type="button">Home office</button><button type="button">Deslocamento</button></div>
+    <textarea id="obs" rows="2" maxlength="260" placeholder="Ex.: reunião com cliente em BH"></textarea>
    </div>
    <div class="alt" id="alt"></div>
    <div id="msg" aria-live="polite"></div>
@@ -228,6 +235,7 @@ dialog::backdrop{background:#0008}
     <h3>Incluir marcação esquecida</h3>
     <div class="row"><input type="date" id="aDate" required aria-label="Data"><input type="time" id="aTime" required aria-label="Hora"></div>
     <select id="aK" aria-label="Tipo"><option value="">Tipo: identificar automaticamente</option></select>
+    <select id="aM" aria-label="Local de trabalho" class="modSel"></select>
     <input id="aNote" placeholder="Motivo (obrigatório)" maxlength="280" aria-label="Motivo">
     <span class="mut small">Fica marcada na planilha como incluída depois, com o motivo e a hora em que foi lançada.</span>
     <button>Incluir</button>
@@ -239,6 +247,12 @@ dialog::backdrop{background:#0008}
     <label>Intervalo mínimo de almoço (min)<input type="number" inputmode="numeric" id="minL" min="0" max="240" step="5"></label>
     <button>Salvar jornada</button>
    </form>
+   <div class="box" id="boxMods">
+    <h3>Locais de trabalho</h3>
+    <span class="mut small">Toda marcação precisa de um local. Crie os seus e remova os que não usa. Os locais que já aparecem nas suas marcações continuam na lista.</span>
+    <div class="mlist" id="mList"></div>
+    <form class="row" id="fMod"><input id="mNovo" maxlength="30" placeholder="Novo local, ex.: Coworking" aria-label="Novo local"><button>Criar</button></form>
+   </div>
    <div class="box">
     <h3>Feriados e meio período</h3>
     <span class="mut small">Feriados nacionais e de Uberlândia já vêm cadastrados. Neles a jornada esperada é 0h e, no meio período, metade da jornada. A diferença não sai do seu banco de horas.</span>
@@ -286,7 +300,8 @@ dialog::backdrop{background:#0008}
   <p class="small mut" style="margin:0">A marcação original continua gravada. A correção entra como um registro novo, com o motivo.</p>
   <div class="row"><input type="date" id="eDate" required aria-label="Data"><input type="time" id="eTime" required aria-label="Hora"></div>
   <select id="eK" aria-label="Tipo"></select>
-  <input id="eNote" placeholder="Motivo (obrigatório)" maxlength="280" aria-label="Motivo">
+  <select id="eM" aria-label="Local de trabalho" class="modSel"></select>
+  <input id="eNote" placeholder="Motivo (obrigatório para mudar horário ou tipo)" maxlength="280" aria-label="Motivo">
   <button value="save" style="background:var(--ink);color:var(--bg);border:0">Salvar correção</button>
   <div class="row"><button value="del" type="button" id="eDel">Anular marcação</button><button value="cancel" formnovalidate>Cancelar</button></div>
  </form>
@@ -438,7 +453,7 @@ function renderToday(){
  if(f&&f.out>now)h+=seg(st==='almoco'?Math.max(now,f.back):now,f.out,'fc');
  h+=`<span class="now" style="left:${x(now)}" title="Agora"></span>`;$('#line').innerHTML=h;
  const anul=all.filter(r=>r.anulada&&sod(r.t)===sod(now));
- $('#marks').innerHTML=(n||anul.length)?[...l,...anul].sort((a,b)=>a.t-b.t).map(r=>r.anulada?`<div class="mk anul"><span><b><s>${hm(r.t)}</s></b> ${esc(K[r.k]||'')} <em>anulada</em>${r.motivo?`<span class="note">Motivo: ${esc(r.motivo)}</span>`:''}</span></div>`:`<button class="mk" data-id="${esc(r.id)}"><span><b>${hm(r.t)}</b> ${esc(K[r.k])}${badges(r)}${r.nota?`<span class="note">${esc(r.nota)}</span>`:''}${geoLine(r)}</span><span aria-hidden="true">›</span></button>`).join(''):'<span class="mut">Nenhuma marcação ainda hoje.</span>';
+ $('#marks').innerHTML=(n||anul.length)?[...l,...anul].sort((a,b)=>a.t-b.t).map(r=>r.anulada?`<div class="mk anul"><span><b><s>${hm(r.t)}</s></b> ${esc(K[r.k]||'')} <em>anulada</em>${r.motivo?`<span class="note">Motivo: ${esc(r.motivo)}</span>`:''}</span></div>`:`<button class="mk" data-id="${esc(r.id)}"><span><b>${hm(r.t)}</b> ${esc(K[r.k])}${r.mod?`<em class="mod">${esc(r.mod)}</em>`:' <em class="mod">sem local</em>'}${badges(r)}${r.nota?`<span class="note">${esc(r.nota)}</span>`:''}${geoLine(r)}</span><span aria-hidden="true">›</span></button>`).join(''):'<span class="mut">Nenhuma marcação ainda hoje.</span>';
 }
 
 function byDay(list){const g={};for(const r of list)(g[dk(r.t)]??=[]).push(r);return g}
@@ -449,7 +464,7 @@ function renderMonth(){
   const d=new Date(l[0].t).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});
   const ld=lu&&lu.b?lu.b-lu.a:null;
   return `<article class="dc"><div class="dh"><b>${esc(d)}${isToday?' · hoje':''}</b>${tagDia(l[0].t)?`<span class="small mut" style="display:block;font-weight:400;text-transform:none">${esc(tagDia(l[0].t))}</span>`:''}<span class="${s>=0?'pos':'neg'}">${sH(s)}</span></div>
-  <div class="chips">${l.map(r=>`<button class="chip${r.ajuste?' aj':''}${r.pend?' pd':''}" data-id="${esc(r.id)}" title="${esc(r.nota||K[r.k])}">${hm(r.t)}<small>${esc(SHORT[r.k])}</small></button>`).join('')}</div>
+  <div class="chips">${l.map(r=>`<button class="chip${r.ajuste?' aj':''}${r.pend?' pd':''}" data-id="${esc(r.id)}" title="${esc([r.mod,r.nota].filter(Boolean).join(': ')||K[r.k])}">${hm(r.t)}<small>${esc(SHORT[r.k])}</small></button>`).join('')}</div>
   <div class="foot"><span>Trabalhado <b style="color:var(--ink)">${fH(w)}</b></span><span class="${ld!=null&&ld<cfg.minL*60000?'neg':''}">Almoço ${ld!=null?fH(ld):lu?'em curso':'não feito'}</span></div>
   ${open?'<div class="small neg" style="margin-top:4px">Falta a marcação de saída</div>':''}${dayNotes(k)}</article>`}).join(''):'<div class="empty">Nenhuma marcação neste mês.</div>';
  $('#sDays').textContent=keys.length;$('#sDays').nextElementSibling.textContent=keys.length===1?'dia':'dias';$('#sTot').textContent=fH(tot);$('#sBal').textContent=sH(bal);$('#sBal').className=bal>=0?'pos':'neg';
@@ -478,14 +493,22 @@ function buildCsv(list){
  const rows=keys.map(k=>{const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),s=w-jorDia(l[0].t)*60000;tot+=w;bal+=s;const ld=lu&&lu.b?lu.b-lu.a:0;lt+=ld;
   const used=new Set(POS.map(x=>l.find(y=>y.k===x)?.id)),pick=x=>{const r=l.find(y=>y.k===x);return r?hm(r.t):''};
   const extra=l.filter(r=>!used.has(r.id)).map(r=>K[r.k]+' '+hm(r.t)).join(', ');
-  const obs=l.filter(r=>r.ajuste||r.nota).map(r=>K[r.k]+' '+hm(r.t)+(r.ajuste?' ajustada':'')+(r.nota?': '+r.nota:'')).join(' | ');
+  const obs=l.filter(r=>r.ajuste||r.nota||r.mod).map(r=>K[r.k]+' '+hm(r.t)+(r.mod?' ('+r.mod+')':'')+(r.ajuste?' ajustada':'')+(r.nota?': '+r.nota:'')).join(' | ');
   const d=new Date(l[0].t);
   return [k.split('-').reverse().join('/'),d.toLocaleDateString('pt-BR',{weekday:'long'}),...POS.map(pick),extra,fH(w),dec(w),ld?fH(ld):'',sH(s),obs]});
  const foot=['Total',keys.length+(keys.length===1?' dia':' dias'),'','','','','',fH(tot),dec(tot),fH(lt),sH(bal),'Jornada de '+fH(J)+' por dia, sem contar o almoço'];
  return{csv:'﻿'+[head,...rows,[],foot].map(r=>r.map(cell).join(';')).join('\r\n'),days:keys.length,tot,bal}}
 
 // ---------- dados: planilha do Google via Apps Script ----------
-const LS={api:'ponto.api',cache:'ponto.cache',fila:'ponto.fila'};
+const LS={api:'ponto.api',cache:'ponto.cache',fila:'ponto.fila',mods:'ponto.mods'};
+// local de trabalho: gravado no início da observação, entre colchetes, dentro do registro protegido pelo hash
+const MODS0=['Presencial','Home office','Em viagem','No cliente'];
+function splitNota(s){s=String(s||'');const m=s.match(/^\[([^\[\]]{1,30})\]\s*([\s\S]*)$/);return m?{mod:m[1].trim(),txt:m[2].trim()}:{mod:'',txt:s}}
+const joinNota=(mod,txt)=>(mod?'['+mod+']'+(txt?' '+txt:''):txt||'');
+function modsCfg(){const v=JSON.parse(localStorage.getItem('ponto.mods')||'null');return v&&Array.isArray(v.lista)?v:{lista:MODS0.slice(),fora:[]}}
+function modList(){const c=modsCfg(),out=[...c.lista];for(const r of (typeof all!=='undefined'?all:[]))if(r.mod&&!out.includes(r.mod)&&!c.fora.includes(r.mod))out.push(r.mod);return out}
+function saveMods(c){try{localStorage.setItem('ponto.mods',JSON.stringify(c))}catch(e){}}
+let modSel=null,modDay=null;
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const LAB={'Entrada':'entrada','Saída para almoço':'almoco','Volta do almoço':'retorno','Saída':'saida'};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
@@ -504,14 +527,16 @@ function fromRows(rows){
  const base=recs.filter(r=>r.origem!=='correção'&&r.origem!=='anulação');
  const byRef={};for(const r of recs)if(r.ref)(byRef[r.ref]??=[]).push(r);
  return base.map(b=>{const cs=byRef[b.id]||[];const last=cs[cs.length-1];
-  const o={...b,ajuste:/ajustado|manual/.test(b.origem),hist:cs};
+  const sb=splitNota(b.nota),o={...b,nota:sb.txt,mod:sb.mod,ajuste:/ajustado|manual/.test(b.origem),hist:cs};
   if(last&&last.origem==='anulação')return{...o,anulada:true,motivo:last.nota};
-  if(last&&last.origem==='correção')return{...o,orig:{t:b.t,k:b.k},t:last.t,k:last.k,ajuste:true,motivo:last.nota};
+  if(last&&last.origem==='correção'){const sl=splitNota(last.nota),mod=sl.mod||o.mod;
+   if(last.t===b.t&&last.k===b.k)return{...o,mod,modAj:true,ajuste:true,motivo:sl.txt};
+   return{...o,mod,orig:{t:b.t,k:b.k},t:last.t,k:last.k,ajuste:true,motivo:sl.txt}}
   return o})}
-function pendRecs(){return fila.filter(f=>f.acao==='bater'||f.acao==='incluir').map(f=>({id:f.id,t:f.aparelho_t??f.quando??f.aparelho,k:f.tipo,nota:f.nota,lat:f.lat,lng:f.lng,prec:f.prec,pend:true,ajuste:f.acao==='incluir'}))}
+function pendRecs(){return fila.filter(f=>f.acao==='bater'||f.acao==='incluir').map(f=>({id:f.id,t:f.aparelho_t??f.quando??f.aparelho,k:f.tipo,nota:splitNota(f.nota).txt,mod:splitNota(f.nota).mod,lat:f.lat,lng:f.lng,prec:f.prec,pend:true,ajuste:f.acao==='incluir'}))}
 function applyPendingEdits(list){
  for(const f of fila){if(f.acao==='anular'){const r=list.find(x=>x.id===f.ref);if(r){r.anulada=true;r.pend=true}}
-  if(f.acao==='corrigir'){const r=list.find(x=>x.id===f.ref);if(r){r.orig=r.orig||{t:r.t,k:r.k};r.t=f.quando;r.k=f.tipo;r.ajuste=true;r.pend=true}}}
+  if(f.acao==='corrigir'){const r=list.find(x=>x.id===f.ref);if(r){const sm=splitNota(f.nota).mod;if(sm)r.mod=sm;if(r.t===f.quando&&r.k===f.tipo)r.modAj=true;else{r.orig=r.orig||{t:r.t,k:r.k};r.t=f.quando;r.k=f.tipo}r.ajuste=true;r.pend=true}}}
  return list}
 function rebuild(){
  const list=applyPendingEdits([...fromRows(rawRows),...pendRecs()]);
@@ -519,14 +544,14 @@ function rebuild(){
  today=live.filter(r=>sod(r.t)===sod(Date.now()));
  const a=month.getTime(),b=new Date(month.getFullYear(),month.getMonth()+1,1).getTime();
  regs=live.filter(r=>r.t>=a&&r.t<b);
- renderToday();renderMonth();syncInfo()}
+ if(modDay!==sod(Date.now())){modSel=null;modDay=sod(Date.now())}if(!modSel)modSel=todayMod();renderMods();renderToday();renderMonth();syncInfo()}
 const voidedIn=()=>{const a=month.getTime(),b=new Date(month.getFullYear(),month.getMonth()+1,1).getTime();return all.filter(r=>r.anulada&&r.t>=a&&r.t<b)};
-function badges(r){let s='';if(r.pend)s+=' <em class="pend">aguardando envio</em>';else if(r.ajuste)s+=' <em>'+(r.orig?'corrigida':'incluída depois')+'</em>';
+function badges(r){let s='';if(r.pend)s+=' <em class="pend">aguardando envio</em>';else if(r.ajuste&&(r.orig||!r.modAj))s+=' <em>'+(r.orig?'corrigida':'incluída depois')+'</em>';if(r.modAj&&!r.pend)s+=' <em>local informado depois</em>';
  if(r.orig)s+=`<span class="note">Original: ${esc(SHORT[r.orig.k]||'')} ${hm(r.orig.t)}${r.motivo?' · motivo: '+esc(r.motivo):''}</span>`;return s}
 function geoLine(r){if(r.lat==null||r.lng==null)return r.pend||r.origem?.startsWith('importado')?'':'<span class="note">Sem localização</span>';
  const u='https://www.google.com/maps?q='+r.lat+','+r.lng;return`<a class="geo" href="${esc(u)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ver no mapa${r.prec!=null?' · ±'+Math.round(r.prec)+' m':''}</a>`}
 function dayNotes(k){const l=all.filter(r=>dk(r.t)===k).sort((a,b)=>a.t-b.t);const items=[];
- for(const r of l){if(r.nota)items.push(`<div><b>${hm(r.t)}</b> ${esc(r.nota)}</div>`);
+ for(const r of l){if(r.nota||r.mod)items.push(`<div><b>${hm(r.t)}</b> ${esc([r.mod,r.nota].filter(Boolean).join(': '))}</div>`);
   if(r.anulada)items.push(`<div class="neg"><b><s>${hm(r.t)}</s></b> ${esc(SHORT[r.k]||'')} anulada${r.motivo?': '+esc(r.motivo):''}</div>`);
   if(r.orig&&!r.anulada)items.push(`<div><b>${hm(r.t)}</b> corrigida de ${esc(SHORT[r.orig.k]||'')} ${hm(r.orig.t)}${r.motivo?': '+esc(r.motivo):''}</div>`);
   if(r.lat!=null)items.push(`<div><b>${hm(r.t)}</b> <a class="geo" href="${esc('https://www.google.com/maps?q='+r.lat+','+r.lng)}" target="_blank" rel="noopener">local no mapa</a></div>`)}
@@ -557,16 +582,32 @@ function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(
   e=>res({erro:e.code===1?'permissão negada':e.code===3?'demorou demais':'GPS indisponível'}),{enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
 
 // ---------- ações ----------
-$('#obsQ').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=$('#obs');const v=t.value.trim();t.value=v?(v.includes(b.textContent)?v:v+', '+b.textContent.toLowerCase()):b.textContent;t.focus()};
+function todayMod(){const l=typed(todayList()).filter(r=>r.mod);return l.length?l[l.length-1].mod:null}
+function renderMods(){const ls_=modList();if(modSel&&!ls_.includes(modSel))ls_.push(modSel);
+ $('#modQ').innerHTML=ls_.map(m=>`<button type="button" data-m="${esc(m)}" aria-pressed="${m===modSel}">${esc(m)}</button>`).join('')+'<button type="button" class="add" data-novo="1">+ Novo local</button>';
+ const opt=(sel)=>'<option value="">Local: escolha</option>'+ls_.map(m=>`<option${m===sel?' selected':''}>${esc(m)}</option>`).join('');
+ for(const id of ['#aM','#eM']){const el=$(id);const v=el.value;el.innerHTML=opt(v)}
+ const c=modsCfg();$('#mList').innerHTML=ls_.map(m=>`<span>${esc(m)}<button type="button" data-rm="${esc(m)}" aria-label="Remover ${esc(m)}">×</button></span>`).join('')}
+function addMod(nome){nome=String(nome||'').replace(/[\[\]]/g,'').replace(/\s+/g,' ').trim().slice(0,30);if(!nome)return null;
+ const c=modsCfg();const ja=modList().find(m=>m.toLowerCase()===nome.toLowerCase());if(ja)return ja;
+ c.lista.push(nome);c.fora=c.fora.filter(m=>m!==nome);saveMods(c);renderMods();return nome}
+$('#modQ').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.novo){const n=addMod(prompt('Nome do novo local de trabalho (ex.: Coworking, Escritório SP)'));if(n){modSel=n;renderMods()}return}
+ modSel=b.dataset.m;$('#modBox').classList.remove('need');renderMods()};
+$('#mList').onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;const m=b.dataset.rm;if(modList().length<=1){msg('Mantenha pelo menos um local.');return}
+ const c=modsCfg();c.lista=c.lista.filter(x=>x!==m);if(!c.fora.includes(m))c.fora.push(m);saveMods(c);if(modSel===m)modSel=null;renderMods();msg(m+' saiu da lista. As marcações antigas com esse local não mudam.')};
+$('#fMod').onsubmit=e=>{e.preventDefault();const n=addMod($('#mNovo').value);if(n){$('#mNovo').value='';msg('Local "'+n+'" criado.')}};
 $('#alt').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;chosen=b.dataset.k||null;renderToday()};
-$('#punch').onclick=async()=>{if(!api){location.hash='ajustes';showSetup(true);return}if(busy)return;busy=true;const btn=$('#punch');btn.disabled=true;
- const t0=Date.now(),k=chosen||suggest(todayList(),t0,cfg),nota=$('#obs').value.trim();
+$('#punch').onclick=async()=>{if(!api){location.hash='ajustes';showSetup(true);return}if(busy)return;
+ if(!modSel){$('#modBox').classList.add('need');msg('Escolha onde você está trabalhando antes de marcar.');$('#modQ button')?.focus();return}
+ busy=true;const btn=$('#punch');btn.disabled=true;
+ const t0=Date.now(),k=chosen||suggest(todayList(),t0,cfg),nota=joinNota(modSel,$('#obs').value.trim());
  btn.querySelector('small').textContent='Obtendo sua localização…';
  const pos=await getPos();
  const op={acao:'bater',id:newId(),tipo:k,nota,aparelho:t0,offline:!navigator.onLine,...(pos.erro?{}:pos)};
  chosen=null;$('#obs').value='';
  try{navigator.vibrate?.(30)}catch(e){}
- msg(K[k]+' às '+hm(t0)+(pos.erro?' sem localização ('+pos.erro+').':' com localização ±'+Math.round(pos.prec)+' m.'));
+ msg(K[k]+' às '+hm(t0)+', '+modSel+(pos.erro?' sem localização ('+pos.erro+').':' com localização ±'+Math.round(pos.prec)+' m.'));
  if(pos.erro==='permissão negada')$('#tips').insertAdjacentHTML('afterbegin','<li class="warn">Libere a localização: Ajustes do iPhone, Privacidade, Serviços de Localização, Sites do Safari.</li>');
  busy=false;btn.disabled=false;
  // se a primeira tentativa falhar, a batida fica na fila marcada como feita sem internet
@@ -581,13 +622,14 @@ $('#next').onclick=()=>{month.setMonth(month.getMonth()+1);rebuild();if($('#xQui
 const opts=POS.map(k=>`<option value="${k}">${K[k]}</option>`).join('');
 $('#aK').insertAdjacentHTML('beforeend',opts);$('#eK').innerHTML=opts;
 $('#aDate').value=dk(Date.now());
-$('#fAdd').onsubmit=async e=>{e.preventDefault();if(!api)return;const t=parseLocal($('#aDate').value,$('#aTime').value),nota=$('#aNote').value.trim();
+$('#fAdd').onsubmit=async e=>{e.preventDefault();if(!api)return;const t=parseLocal($('#aDate').value,$('#aTime').value),nota=$('#aNote').value.trim(),am=$('#aM').value;
+ if(!am){msg('Escolha o local de trabalho.');$('#aM').focus();return}
  if(!nota){msg('Informe o motivo da inclusão.');$('#aNote').focus();return}
  if(t>Date.now()){msg('Não dá para incluir uma marcação no futuro.');return}
  const dup=all.find(r=>!r.anulada&&Math.abs(r.t-t)<3*60000);if(dup&&!$('#fAdd').dataset.ok){$('#fAdd').dataset.ok='1';msg('Já existe '+K[dup.k]+' às '+hm(dup.t)+'. Se for mesmo outra marcação, escolha o tipo e toque em Incluir de novo.');return}delete $('#fAdd').dataset.ok;
  let k=$('#aK').value;if(!k)k=suggest(all.filter(r=>!r.anulada&&sod(r.t)===sod(t)),t,cfg);
- enqueue({acao:'incluir',id:newId(),tipo:k,quando:t,nota,aparelho:Date.now()});msg(K[k]+' das '+hm(t)+' incluída, com o motivo registrado.');
- $('#aNote').value='';$('#aTime').value='';$('#aK').value=''};
+ enqueue({acao:'incluir',id:newId(),tipo:k,quando:t,nota:joinNota(am,nota),aparelho:Date.now()});msg(K[k]+' das '+hm(t)+' incluída, com o motivo registrado.');
+ $('#aNote').value='';$('#aTime').value='';$('#aK').value='';$('#aM').value=''};
 
 function setCfgInputs(){$('#jH').value=Math.floor(cfg.jornada/60);$('#jM').value=cfg.jornada%60;$('#lIni').value=toT(cfg.lIni);$('#lFim').value=toT(cfg.lFim);$('#minL').value=cfg.minL}
 setCfgInputs();
@@ -636,10 +678,10 @@ async function makePdf(){
  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(19,36,46);doc.text('Marcações detalhadas',M,y);
  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(77,100,112);doc.text('Toque na localização para abrir o ponto no Google Maps.',M,y+14);
  const allDays=[...new Set([...live,...anul].map(r=>dk(r.t)))].sort();const links={};
- const cel=r=>{if(!r)return'';let t=hm(r.t)+(r.ajuste?(r.orig?'  (corrigida)':'  (incluída depois)'):'');if(r.lat!=null)t+='\n'+r.lat.toFixed(6)+', '+r.lng.toFixed(6)+(r.prec!=null?'\n±'+Math.round(r.prec)+' m':'');else if(!/importado/.test(r.origem||''))t+='\nsem localização';return t};
+ const cel=r=>{if(!r)return'';let t=hm(r.t)+(r.ajuste&&(r.orig||!r.modAj)?(r.orig?'  (corrigida)':'  (incluída depois)'):'')+'\n'+(r.mod||'sem local')+(r.modAj?' (informado depois)':'');if(r.lat!=null)t+='\n'+r.lat.toFixed(6)+', '+r.lng.toFixed(6)+(r.prec!=null?'\n±'+Math.round(r.prec)+' m':'');else if(!/importado/.test(r.origem||''))t+='\nsem localização';return t};
  const detRows=allDays.map((k,ri)=>{const l=typed(live.filter(r=>dk(r.t)===k)),usados=new Set();
   const cols=POS.map((x,ci)=>{const r=l.find(y=>y.k===x&&!usados.has(y.id));if(r){usados.add(r.id);if(r.lat!=null)links[ri+':'+(ci+1)]='https://www.google.com/maps?q='+r.lat+','+r.lng}return cel(r)});
-  const obs=[];for(const r of l){if(r.nota)obs.push(hm(r.t)+' '+r.nota);if(r.orig)obs.push(hm(r.t)+' corrigida de '+(SHORT[r.orig.k]||'')+' '+hm(r.orig.t)+(r.motivo?' ('+r.motivo+')':''))}
+  const obs=[];for(const r of l){if(r.nota)obs.push(hm(r.t)+' '+r.nota);if(r.modAj)obs.push(hm(r.t)+' local informado depois: '+r.mod+(r.motivo?' ('+r.motivo+')':''));if(r.orig)obs.push(hm(r.t)+' corrigida de '+(SHORT[r.orig.k]||'')+' '+hm(r.orig.t)+(r.motivo?' ('+r.motivo+')':''))}
   for(const r of l.filter(y=>!usados.has(y.id)))obs.push('Outra marcação: '+(K[r.k]||'')+' '+hm(r.t)+(r.lat!=null?' em '+r.lat.toFixed(5)+', '+r.lng.toFixed(5):''));
   for(const r of anul.filter(y=>dk(y.t)===k))obs.push('Anulada: '+(K[r.k]||'')+' '+hm(r.t)+(r.motivo?' ('+r.motivo+')':''));
   const d=new Date(parseLocal(k,'12:00'));
@@ -693,12 +735,17 @@ let editing=null;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b||!api)return;const r=all.find(x=>x.id===b.dataset.id);if(!r)return;
  if(r.pend){msg('Essa marcação ainda está aguardando envio. Assim que chegar à planilha, você pode corrigir.');return}
  if(r.anulada){msg('Essa marcação já foi anulada.');return}
- editing=r;$('#eDate').value=dk(r.t);$('#eTime').value=hm(r.t);$('#eK').value=r.k;$('#eNote').value='';
+ editing=r;renderMods();$('#eDate').value=dk(r.t);$('#eTime').value=hm(r.t);$('#eK').value=r.k;$('#eM').value=r.mod||'';if(r.mod&&$('#eM').value!==r.mod){$('#eM').insertAdjacentHTML('beforeend',`<option>${esc(r.mod)}</option>`);$('#eM').value=r.mod}$('#eNote').value='';
  $('#eTitle').textContent=SHORT[r.k]+' de '+new Date(r.t).toLocaleDateString('pt-BR')+' às '+hm(r.t);$('#dlg').showModal()});
-$('#fEd').onsubmit=e=>{const v=e.submitter?.value;if(v!=='save'||!editing)return;const r=editing,nota=$('#eNote').value.trim();
- if(!nota){e.preventDefault();$('#eNote').focus();$('#eNote').placeholder='Informe o motivo para corrigir';return}
- const t=parseLocal($('#eDate').value,$('#eTime').value),k=$('#eK').value;
- enqueue({acao:'corrigir',id:newId(),ref:r.id,tipo:k,quando:t,nota,aparelho:Date.now()});msg('Correção registrada. O horário original continua na planilha.')};
+$('#fEd').onsubmit=e=>{const v=e.submitter?.value;if(v!=='save'||!editing)return;const r=editing;let nota=$('#eNote').value.trim();const m=$('#eM').value;
+ const mesmaHora=$('#eDate').value===dk(r.t)&&$('#eTime').value===hm(r.t),k=$('#eK').value,t=mesmaHora?r.t:parseLocal($('#eDate').value,$('#eTime').value);
+ if(!m){e.preventDefault();$('#eM').focus();msg('Escolha o local de trabalho.');return}
+ const soLocal=mesmaHora&&k===r.k;
+ if(soLocal&&m===r.mod){msg('Nada mudou nessa marcação.');return}
+ if(!nota&&!soLocal){e.preventDefault();$('#eNote').focus();$('#eNote').placeholder='Informe o motivo para corrigir';return}
+ if(!nota)nota='Local informado depois';
+ enqueue({acao:'corrigir',id:newId(),ref:r.id,tipo:k,quando:t,nota:joinNota(m,nota),aparelho:Date.now()});
+ msg(soLocal?'Local de '+SHORT[r.k]+' das '+hm(r.t)+' registrado como '+m+'. O registro original continua na planilha.':'Correção registrada. O horário original continua na planilha.')};
 $('#eDel').onclick=()=>{const r=editing,nota=$('#eNote').value.trim();if(!r)return;
  if(!nota){$('#eNote').focus();$('#eNote').placeholder='Informe o motivo para anular';return}
  $('#dlg').close();enqueue({acao:'anular',id:newId(),ref:r.id,nota,aparelho:Date.now()});msg(SHORT[r.k]+' das '+hm(r.t)+' anulada. O registro original continua na planilha.')};
