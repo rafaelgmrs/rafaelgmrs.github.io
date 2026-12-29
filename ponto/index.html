@@ -683,7 +683,7 @@ async function makePdf(){
  const extrasDe=k=>{const l=typed(live.filter(r=>dk(r.t)===k)),u=new Set();POS.forEach(x=>{const r=l.find(y=>y.k===x&&!u.has(y.id));if(r)u.add(r.id)});return l.filter(r=>!u.has(r.id))};
  const NX=Math.min(4,Math.max(0,...allDays.map(k=>extrasDe(k).length)));
  let detTot=0;const detRows=allDays.map((k,ri)=>{const l=typed(live.filter(r=>dk(r.t)===k)),usados=new Set();
-  const wd=l.length?worked(l,Date.now()):0,hoje=k===dk(Date.now());detTot+=wd;
+  const wd=l.length?worked(l,Date.now()):0,hoje=k===dk(Date.now())&&l.length&&state(l)!=='fim';detTot+=wd;
   const totCel=l.length?fH(wd)+'\n'+(hoje?'em andamento':'saldo '+sH(wd-jorDia(l[0].t)*60000)):'';
   const cols=POS.map((x,ci)=>{const r=l.find(y=>y.k===x&&!usados.has(y.id));if(r){usados.add(r.id);if(r.lat!=null)links[ri+':'+(ci+1)]='https://www.google.com/maps?q='+r.lat+','+r.lng}return cel(r)});
   const obs=[];for(const r of l){if(r.nota)obs.push(hm(r.t)+' '+r.nota);if(r.modAj)obs.push(hm(r.t)+' local informado depois: '+r.mod+(r.motivo?' ('+r.motivo+')':''));if(r.orig)obs.push(hm(r.t)+' corrigida de '+(SHORT[r.orig.k]||'')+' '+hm(r.orig.t)+(r.motivo?' ('+r.motivo+')':''))}
