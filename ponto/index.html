@@ -500,6 +500,11 @@ function buildCsv(list){
  return{csv:'﻿'+[head,...rows,[],foot].map(r=>r.map(cell).join(';')).join('\r\n'),days:keys.length,tot,bal}}
 
 // ---------- dados: planilha do Google via Apps Script ----------
+// atualização: compara a versão publicada com esta e recarrega sem cache quando houver uma nova
+const VERSAO='2026-12-28.2135';
+async function checarVersao(){try{const t=await (await fetch(location.pathname+'?nv='+Date.now(),{cache:'no-store'})).text();const v=(t.match(/const VERSAO='([^']+)'/)||[])[1];
+ if(v&&v!==VERSAO&&sessionStorage.getItem('ponto.recarga')!==v){sessionStorage.setItem('ponto.recarga',v);location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash)}}catch(e){}}
+checarVersao();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checarVersao()});
 const LS={api:'ponto.api',cache:'ponto.cache',fila:'ponto.fila',mods:'ponto.mods'};
 // local de trabalho: gravado no início da observação, entre colchetes, dentro do registro protegido pelo hash
 const MODS0=['Presencial','Home office','Em viagem','No cliente'];
