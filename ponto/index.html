@@ -207,7 +207,6 @@ em.pend{color:var(--mag)}.chip.pd{border-style:dashed;border-color:var(--mag)}
    <div class="qk" id="xQuick"><button type="button" data-q="mes" aria-pressed="true">Mês exibido</button><button type="button" data-q="ant">Mês anterior</button><button type="button" data-q="90">Últimos 90 dias</button><button type="button" data-q="tudo">Tudo</button></div>
    <div class="row"><label class="small mut">De<input type="date" id="xDe"></label><label class="small mut">Até<input type="date" id="xAte"></label></div>
    <button type="button" id="xOpen" class="pri">Abrir espelho de ponto (PDF)</button>
-   <button type="button" id="xPdf">Compartilhar ou salvar o PDF</button>
    <button type="button" id="xGo">Baixar planilha (.csv)</button>
    <a id="sheetLink2" class="btnl" href="#" target="_blank" rel="noopener" hidden>Abrir a planilha do Google</a>
   </div>
@@ -719,15 +718,6 @@ $('#xOpen').onclick=async()=>{const b=$('#xOpen'),old=b.textContent;const w=wind
   setTimeout(()=>URL.revokeObjectURL(u),600000);msg('Espelho de ponto aberto: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')}
  catch(e){if(w&&!w.closed)w.close();msg('Não consegui gerar o PDF: '+e.message)}
  finally{b.disabled=false;b.textContent=old}};
-$('#xPdf').onclick=async()=>{const b=$('#xPdf'),old=b.textContent;b.disabled=true;b.textContent='Gerando o PDF…';
- try{const r=await makePdf();const file=new File([r.blob],r.name,{type:'application/pdf'});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:r.name})}catch(e){if(e.name!=='AbortError')throw e}}
-  else{const u=URL.createObjectURL(r.blob);const el=document.createElement('a');el.href=u;el.download=r.name;document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),8000)}
-  msg('Espelho de ponto gerado: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')}
- catch(e){msg('Não consegui gerar o PDF: '+e.message)}
- finally{b.disabled=false;b.textContent=old}};
-
-
 // lista de feriados nos Ajustes
 function renderCal(){const hoje=sod(Date.now()),y=new Date().getFullYear(),itens=[];
  for(const yy of [y,y+1]){const base=feriadosAno(yy);for(const k of Object.keys(base))itens.push({k,...base[k],orig:'padrao'})}
