@@ -206,7 +206,8 @@ em.pend{color:var(--mag)}.chip.pd{border-style:dashed;border-color:var(--mag)}
    <div class="eh"><h3>Exportar histórico</h3><span class="small mut" id="xInfo"></span></div>
    <div class="qk" id="xQuick"><button type="button" data-q="mes" aria-pressed="true">Mês exibido</button><button type="button" data-q="ant">Mês anterior</button><button type="button" data-q="90">Últimos 90 dias</button><button type="button" data-q="tudo">Tudo</button></div>
    <div class="row"><label class="small mut">De<input type="date" id="xDe"></label><label class="small mut">Até<input type="date" id="xAte"></label></div>
-   <button type="button" id="xPdf" class="pri">Baixar espelho de ponto (PDF)</button>
+   <button type="button" id="xOpen" class="pri">Abrir espelho de ponto (PDF)</button>
+   <button type="button" id="xPdf">Compartilhar ou salvar o PDF</button>
    <button type="button" id="xGo">Baixar planilha (.csv)</button>
    <a id="sheetLink2" class="btnl" href="#" target="_blank" rel="noopener" hidden>Abrir a planilha do Google</a>
   </div>
@@ -709,6 +710,15 @@ async function makePdf(){
  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);const pw=doc.internal.pageSize.getWidth();doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+i+' de '+n,pw-M,doc.internal.pageSize.getHeight()-20,{align:'right'});doc.text(NOME+' · espelho de ponto',M,doc.internal.pageSize.getHeight()-20)}
  const name='Espelho de ponto '+(de||'inicio')+' a '+ate+'.pdf';
  return{blob:doc.output('blob'),name,days:keys.length,tot}}
+// abre o PDF numa aba nova do navegador (no Chrome, abre no leitor de PDF dele)
+$('#xOpen').onclick=async()=>{const b=$('#xOpen'),old=b.textContent;const w=window.open('','_blank');
+ if(w){try{w.document.write('<title>Gerando o PDF…</title><p style="font:16px system-ui;padding:24px">Gerando o espelho de ponto…</p>')}catch(e){}}
+ b.disabled=true;b.textContent='Gerando o PDF…';
+ try{const r=await makePdf();const u=URL.createObjectURL(r.blob);
+  if(w&&!w.closed)w.location.href=u;else location.href=u;
+  setTimeout(()=>URL.revokeObjectURL(u),600000);msg('Espelho de ponto aberto: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')}
+ catch(e){if(w&&!w.closed)w.close();msg('Não consegui gerar o PDF: '+e.message)}
+ finally{b.disabled=false;b.textContent=old}};
 $('#xPdf').onclick=async()=>{const b=$('#xPdf'),old=b.textContent;b.disabled=true;b.textContent='Gerando o PDF…';
  try{const r=await makePdf();const file=new File([r.blob],r.name,{type:'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:r.name})}catch(e){if(e.name!=='AbortError')throw e}}
