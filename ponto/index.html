@@ -679,17 +679,20 @@ async function makePdf(){
  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(77,100,112);doc.text('Toque na localização para abrir o ponto no Google Maps.',M,y+14);
  const allDays=[...new Set([...live,...anul].map(r=>dk(r.t)))].sort();const links={};
  const cel=r=>{if(!r)return'';let t=hm(r.t)+(r.ajuste&&(r.orig||!r.modAj)?(r.orig?'  (corrigida)':'  (incluída depois)'):'')+'\n'+(r.mod||'sem local')+(r.modAj?' (informado depois)':'');if(r.lat!=null)t+='\n'+r.lat.toFixed(6)+', '+r.lng.toFixed(6)+(r.prec!=null?'\n±'+Math.round(r.prec)+' m':'');else if(!/importado/.test(r.origem||''))t+='\nsem localização';return t};
- const detRows=allDays.map((k,ri)=>{const l=typed(live.filter(r=>dk(r.t)===k)),usados=new Set();
+ let detTot=0;const detRows=allDays.map((k,ri)=>{const l=typed(live.filter(r=>dk(r.t)===k)),usados=new Set();
+  const wd=l.length?worked(l,Date.now()):0,hoje=k===dk(Date.now());detTot+=wd;
+  const totCel=l.length?fH(wd)+'\n'+(hoje?'em andamento':'saldo '+sH(wd-jorDia(l[0].t)*60000)):'';
   const cols=POS.map((x,ci)=>{const r=l.find(y=>y.k===x&&!usados.has(y.id));if(r){usados.add(r.id);if(r.lat!=null)links[ri+':'+(ci+1)]='https://www.google.com/maps?q='+r.lat+','+r.lng}return cel(r)});
   const obs=[];for(const r of l){if(r.nota)obs.push(hm(r.t)+' '+r.nota);if(r.modAj)obs.push(hm(r.t)+' local informado depois: '+r.mod+(r.motivo?' ('+r.motivo+')':''));if(r.orig)obs.push(hm(r.t)+' corrigida de '+(SHORT[r.orig.k]||'')+' '+hm(r.orig.t)+(r.motivo?' ('+r.motivo+')':''))}
-  for(const r of l.filter(y=>!usados.has(y.id)))obs.push('Outra marcação: '+(K[r.k]||'')+' '+hm(r.t)+(r.lat!=null?' em '+r.lat.toFixed(5)+', '+r.lng.toFixed(5):''));
+  for(const r of l.filter(y=>!usados.has(y.id)))obs.push('Outra marcação: '+(K[r.k]||'')+' '+hm(r.t)+(r.mod?' ('+r.mod+')':'')+(r.lat!=null?' em '+r.lat.toFixed(5)+', '+r.lng.toFixed(5):''));
   for(const r of anul.filter(y=>dk(y.t)===k))obs.push('Anulada: '+(K[r.k]||'')+' '+hm(r.t)+(r.motivo?' ('+r.motivo+')':''));
   const d=new Date(parseLocal(k,'12:00'));
-  return[fmt(k)+'\n'+d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')+(diaEsp(d.getTime())?(diaEsp(d.getTime()).tipo==='meio'?'\nmeio período':'\nferiado'):''),...cols,obs.join('\n')]});
- doc.autoTable({startY:y+24,margin:{left:M,right:M},head:[['Data','Entrada','Saída para almoço','Volta do almoço','Saída','Observações']],body:detRows,
+  return[fmt(k)+'\n'+d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')+(diaEsp(d.getTime())?(diaEsp(d.getTime()).tipo==='meio'?'\nmeio período':'\nferiado'):''),...cols,totCel,obs.join('\n')]});
+ doc.autoTable({startY:y+24,margin:{left:M,right:M},head:[['Data','Entrada','Saída para almoço','Volta do almoço','Saída','Total do dia','Observações']],body:detRows,
+  foot:[['Total','','','','',fH(detTot),'']],footStyles:{fillColor:[238,242,245],textColor:[19,36,46],fontStyle:'bold',fontSize:8.5},
   styles:{fontSize:8,cellPadding:4,overflow:'linebreak',valign:'top',lineColor:[220,226,230],lineWidth:0.5},headStyles:head,
-  columnStyles:{0:{cellWidth:62,fontStyle:'bold'},1:{cellWidth:118},2:{cellWidth:118},3:{cellWidth:118},4:{cellWidth:118},5:{cellWidth:'auto'}},
-  didParseCell:d=>{if(d.section==='body'&&links[d.row.index+':'+d.column.index])d.cell.styles.textColor=[214,18,126]},
+  columnStyles:{0:{cellWidth:62,fontStyle:'bold'},1:{cellWidth:118},2:{cellWidth:118},3:{cellWidth:118},4:{cellWidth:118},5:{cellWidth:62,fontStyle:'bold'},6:{cellWidth:'auto'}},
+  didParseCell:d=>{if(d.section==='body'&&links[d.row.index+':'+d.column.index])d.cell.styles.textColor=[214,18,126];if(d.section==='body'&&d.column.index===5){const t=String(d.cell.raw);d.cell.styles.textColor=/saldo -/.test(t)?[214,18,126]:/saldo \+/.test(t)?[29,122,70]:[19,36,46]}},
   didDrawCell:d=>{if(d.section==='body'){const u=links[d.row.index+':'+d.column.index];if(u)doc.link(d.cell.x,d.cell.y,d.cell.width,d.cell.height,{url:u})}}});
  // integridade
  let integ='';try{const j=await call('verificar',{},30000);integ=j.integra?'Conferência de integridade: '+j.total+' registros na planilha, nenhum alterado depois de gravado.':'Atenção: a conferência encontrou alteração na linha '+j.linha+' da planilha.'}catch(e){integ='Conferência de integridade não pôde ser feita agora (sem conexão).'}
