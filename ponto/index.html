@@ -70,6 +70,8 @@ input::-webkit-date-and-time-value{text-align:start;min-height:1.5em}
 .note{display:block;font-size:14px;color:var(--mut);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
 .notes{display:grid;gap:4px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--ln);font-size:14px}
 .notes b{font-variant-numeric:tabular-nums}
+.notes .nl>span:first-child{display:inline-block;min-width:44px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.notes .geo{display:inline;font-variant-numeric:tabular-nums}
 .obs .qk button.add{border-style:dashed}
 .obs.need .qk{outline:2px solid var(--mag);outline-offset:4px;border-radius:12px}
 .mk .geo{display:block;margin-top:2px}
@@ -507,7 +509,7 @@ function buildCsv(list){
 
 // ---------- dados: planilha do Google via Apps Script ----------
 // atualização: compara a versão publicada com esta e recarrega sem cache quando houver uma nova
-const VERSAO='2026-12-29.0015';
+const VERSAO='2026-12-29.0220';
 async function checarVersao(){try{const t=await (await fetch(location.pathname+'?nv='+Date.now(),{cache:'no-store'})).text();const v=(t.match(/const VERSAO='([^']+)'/)||[])[1];
  if(v&&v!==VERSAO&&sessionStorage.getItem('ponto.recarga')!==v){sessionStorage.setItem('ponto.recarga',v);location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash)}}catch(e){}}
 checarVersao();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checarVersao()});
@@ -562,10 +564,17 @@ function badges(r){let s='';if(r.pend)s+=' <em class="pend">aguardando envio</em
 function geoLine(r){if(r.lat==null||r.lng==null)return r.pend||r.origem?.startsWith('importado')?'':'<span class="note">Sem localização</span>';
  const u='https://www.google.com/maps?q='+r.lat+','+r.lng;return`<a class="geo" href="${esc(u)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ver no mapa${r.prec!=null?' · ±'+Math.round(r.prec)+' m':''}</a>`}
 function dayNotes(k){const l=all.filter(r=>dk(r.t)===k).sort((a,b)=>a.t-b.t);const items=[];
- for(const r of l){if(r.nota||r.mod)items.push(`<div><b>${hm(r.t)}</b> ${esc([r.mod,r.nota].filter(Boolean).join(': '))}</div>`);
+ // resumo enxuto: um local por dia, um só link de mapa por horário, e linhas só para exceções
+ const vivos=l.filter(r=>!r.anulada),mods=[...new Set(vivos.map(r=>r.mod).filter(Boolean))],sem=vivos.some(r=>!r.mod);
+ if(mods.length||sem)items.push(`<div class="nl"><span>Local</span> ${esc(mods.join(', ')||'')}${sem?`<span class="mut">${mods.length?' · ':''}${vivos.filter(r=>!r.mod).length===vivos.length?'não informado':'alguma marcação sem local'}</span>`:''}</div>`);
+ const geo=vivos.filter(r=>r.lat!=null);
+ if(geo.length)items.push(`<div class="nl"><span>Mapa</span> ${geo.map(r=>`<a class="geo" href="${esc('https://www.google.com/maps?q='+r.lat+','+r.lng)}" target="_blank" rel="noopener" aria-label="${esc(K[r.k]+' às '+hm(r.t)+' no mapa')}">${hm(r.t)}</a>`).join(' · ')}</div>`);
+ const nts={};for(const r of l)if(r.nota&&!r.anulada)(nts[r.nota]=nts[r.nota]||[]).push(hm(r.t));
+ for(const [n,hs] of Object.entries(nts))items.push(`<div><b>${hs.join(hs.length>2?', ':' e ')}</b> ${esc(n)}</div>`);
+ for(const r of l){
   if(r.anulada)items.push(`<div class="neg"><b><s>${hm(r.t)}</s></b> ${esc(SHORT[r.k]||'')} anulada${r.motivo?': '+esc(r.motivo):''}</div>`);
   if(r.orig&&!r.anulada)items.push(`<div><b>${hm(r.t)}</b> corrigida de ${esc(SHORT[r.orig.k]||'')} ${hm(r.orig.t)}${r.motivo?': '+esc(r.motivo):''}</div>`);
-  if(r.lat!=null)items.push(`<div><b>${hm(r.t)}</b> <a class="geo" href="${esc('https://www.google.com/maps?q='+r.lat+','+r.lng)}" target="_blank" rel="noopener">local no mapa</a></div>`)}
+  if(r.modAj&&!r.anulada)items.push(`<div><b>${hm(r.t)}</b> local informado depois</div>`)}
  return items.length?`<div class="notes">${items.join('')}</div>`:''}
 function dayOnlyVoided(k){const d=new Date(k+'T12:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});return`<article class="dc"><div class="dh"><b>${esc(d)}</b><span class="mut">0h00</span></div>${dayNotes(k)}</article>`}
 
