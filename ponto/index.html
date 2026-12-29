@@ -295,7 +295,16 @@ dialog::backdrop{background:#0008}
 #tabs a[aria-current=page]{color:var(--mag)}
 #tabs a:focus-visible{outline:3px solid var(--mag)}
 #tabs a[hidden]{display:none}
+body.fora-hoje #top{display:none}
+body.fora-hoje main{padding-top:calc(env(safe-area-inset-top) + 8px)}
+body.fora-hoje .view{padding-bottom:84px}
+#fab{position:fixed;right:16px;bottom:calc(var(--tabh) + 20px + env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border:0;border-radius:99px;background:var(--mag);color:#fff;font-size:16px;font-weight:700;text-decoration:none;box-shadow:0 6px 18px color-mix(in srgb,var(--mag) 40%,transparent)}
+#fab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
+#fab[hidden]{display:none}
+#fab:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#next:disabled{opacity:.35}
 </style>
+<a id="fab" href="#hoje" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Bater ponto</a>
 <nav id="tabs" aria-label="Seções">
  <a href="#hoje" data-v="hoje"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hoje</a>
  <a href="#historico" data-v="historico"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Histórico</a>
@@ -466,6 +475,7 @@ function renderToday(){
 
 function byDay(list){const g={};for(const r of list)(g[dk(r.t)]??=[]).push(r);return g}
 function renderMonth(){
+ {const c=new Date();$('#next').disabled=month.getFullYear()*12+month.getMonth()>=c.getFullYear()*12+c.getMonth()}
  const ml=month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});$('#mLabel').textContent=ml[0].toUpperCase()+ml.slice(1);
  const g=byDay(regs),now=Date.now(),keys=[...new Set([...Object.keys(g),...Object.keys(byDay(voidedIn()))])].sort().reverse(),J=cfg.jornada*60000;let tot=0,bal=0;
  $('#days').innerHTML=keys.length?keys.map(k=>{if(!g[k])return dayOnlyVoided(k);const l=typed(g[k]),w=worked(l,now),lu=lunchOf(l),isToday=sod(l[0].t)===sod(now),open=!isToday&&OPEN(l[l.length-1].k),s=w-jorDia(l[0].t)*60000;tot+=w;bal+=s;
@@ -509,7 +519,7 @@ function buildCsv(list){
 
 // ---------- dados: planilha do Google via Apps Script ----------
 // atualização: compara a versão publicada com esta e recarrega sem cache quando houver uma nova
-const VERSAO='2026-12-29.0220';
+const VERSAO='2026-12-29.0225';
 async function checarVersao(){try{const t=await (await fetch(location.pathname+'?nv='+Date.now(),{cache:'no-store'})).text();const v=(t.match(/const VERSAO='([^']+)'/)||[])[1];
  if(v&&v!==VERSAO&&sessionStorage.getItem('ponto.recarga')!==v){sessionStorage.setItem('ponto.recarga',v);location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash)}}catch(e){}}
 checarVersao();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checarVersao()});
@@ -637,7 +647,7 @@ $('#punch').onclick=async()=>{if(!api){location.hash='ajustes';showSetup(true);r
   else{const f=fila.find(x=>x.id===op.id);if(f){f.offline=true;ls.set(LS.fila,fila)}msg(K[k]+' guardada no aparelho. Será enviada assim que houver internet.')}rebuild()}};
 
 $('#prev').onclick=()=>{month.setMonth(month.getMonth()-1);rebuild();if($('#xQuick [data-q=mes]').getAttribute('aria-pressed')==='true')setRange('mes')};
-$('#next').onclick=()=>{month.setMonth(month.getMonth()+1);rebuild();if($('#xQuick [data-q=mes]').getAttribute('aria-pressed')==='true')setRange('mes')};
+$('#next').onclick=()=>{const c=new Date();if(month.getFullYear()*12+month.getMonth()>=c.getFullYear()*12+c.getMonth())return;month.setMonth(month.getMonth()+1);rebuild();if($('#xQuick [data-q=mes]').getAttribute('aria-pressed')==='true')setRange('mes')};
 
 const opts=POS.map(k=>`<option value="${k}">${K[k]}</option>`).join('');
 $('#aK').insertAdjacentHTML('beforeend',opts);$('#eK').innerHTML=opts;
@@ -791,8 +801,9 @@ $('#setX').onclick=()=>{if(api)showSetup(false)};
 const VIEWS=['hoje','historico','ajustes'];
 function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='hoje';
  for(const x of VIEWS)$('#v-'+x).hidden=x!==v;
+ document.body.classList.toggle('fora-hoje',v!=='hoje');$('#fab').hidden=v==='hoje';
  for(const a of document.querySelectorAll('#tabs a'))a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
- window.scrollTo(0,v==='hoje'?0:$('#top').offsetHeight-8)}
+ window.scrollTo(0,0)}
 addEventListener('hashchange',route);route();
 
 // início
