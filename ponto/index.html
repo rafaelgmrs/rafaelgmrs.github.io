@@ -76,6 +76,12 @@ input::-webkit-date-and-time-value{text-align:start;min-height:1.5em}
 .mk em.mod{color:var(--mag)}
 .mod{font-style:normal;font-size:13px;font-weight:600;color:var(--mag);margin-left:6px;white-space:nowrap}
 .mlist{display:flex;flex-wrap:wrap;gap:6px}.mlist span{display:inline-flex;align-items:center;gap:4px;padding:4px 6px 4px 12px;border:1px solid var(--ln);border-radius:99px;font-size:14px}.mlist span button{min-height:28px;min-width:28px;padding:0;border:0;background:none;font-size:16px}
+#carga{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);text-align:center;padding:24px}
+#carga[hidden]{display:none}
+#carga .gira{width:52px;height:52px;border-radius:50%;border:5px solid color-mix(in srgb,var(--mag) 22%,transparent);border-top-color:var(--mag);animation:gira .8s linear infinite}
+#carga b{font-size:18px}#carga span{font-size:14px;color:var(--mut)}
+@keyframes gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#carga .gira{animation-duration:2.4s}}
 #msg{min-height:22px;margin-top:8px;font-size:14px;font-weight:600}
 #msg button{min-height:32px;padding:0 10px;margin-left:8px;border-color:currentColor;font-size:14px}
 @media(min-width:900px){#top .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:40px;align-items:end}.brand{grid-column:1/-1}#top .side{grid-row:2/span 3;grid-column:2}}
@@ -501,7 +507,7 @@ function buildCsv(list){
 
 // ---------- dados: planilha do Google via Apps Script ----------
 // atualização: compara a versão publicada com esta e recarrega sem cache quando houver uma nova
-const VERSAO='2026-12-28.2135';
+const VERSAO='2026-12-29.0015';
 async function checarVersao(){try{const t=await (await fetch(location.pathname+'?nv='+Date.now(),{cache:'no-store'})).text();const v=(t.match(/const VERSAO='([^']+)'/)||[])[1];
  if(v&&v!==VERSAO&&sessionStorage.getItem('ponto.recarga')!==v){sessionStorage.setItem('ponto.recarga',v);location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash)}}catch(e){}}
 checarVersao();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checarVersao()});
@@ -716,13 +722,13 @@ async function makePdf(){
  return{blob:doc.output('blob'),name,days:keys.length,tot}}
 // abre o PDF numa aba nova do navegador (no Chrome, abre no leitor de PDF dele)
 $('#xOpen').onclick=async()=>{const b=$('#xOpen'),old=b.textContent;const w=window.open('','_blank');
- if(w){try{w.document.write('<title>Gerando o PDF…</title><p style="font:16px system-ui;padding:24px">Gerando o espelho de ponto…</p>')}catch(e){}}
- b.disabled=true;b.textContent='Gerando o PDF…';
+ if(w){try{w.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gerando o espelho de ponto…</title><style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font:16px system-ui,-apple-system,sans-serif;background:light-dark(#fbfbf2,#0d1c24);color:light-dark(#13242e,#e6f0f2)}i{width:52px;height:52px;border-radius:50%;border:5px solid light-dark(#f6cfe3,#4a2140);border-top-color:light-dark(#d6127e,#ff5aaa);animation:g .8s linear infinite}@keyframes g{to{transform:rotate(360deg)}}span{color:light-dark(#4d6470,#9fb6c0);font-size:14px}</style><i></i><b>Gerando o espelho de ponto</b><span>O PDF abre aqui em instantes.</span>')}catch(e){}}
+ b.disabled=true;b.textContent='Gerando o PDF…';const cg=$('#carga');$('#cargaTx').textContent='Juntando as marcações do período…';cg.hidden=false;const tx=setTimeout(()=>{$('#cargaTx').textContent='Montando as páginas do PDF…'},1200);
  try{const r=await makePdf();const u=URL.createObjectURL(r.blob);
   if(w&&!w.closed)w.location.href=u;else location.href=u;
   setTimeout(()=>URL.revokeObjectURL(u),600000);msg('Espelho de ponto aberto: '+r.days+(r.days===1?' dia, ':' dias, ')+fH(r.tot)+' trabalhadas.')}
  catch(e){if(w&&!w.closed)w.close();msg('Não consegui gerar o PDF: '+e.message)}
- finally{b.disabled=false;b.textContent=old}};
+ finally{clearTimeout(tx);cg.hidden=true;b.disabled=false;b.textContent=old}};
 // lista de feriados nos Ajustes
 function renderCal(){const hoje=sod(Date.now()),y=new Date().getFullYear(),itens=[];
  for(const yy of [y,y+1]){const base=feriadosAno(yy);for(const k of Object.keys(base))itens.push({k,...base[k],orig:'padrao'})}
@@ -791,5 +797,6 @@ let day=sod(Date.now());setInterval(()=>{if(sod(Date.now())!==day){day=sod(Date.
 
 }
 </script>
+<div id="carga" role="status" aria-live="polite" hidden><div class="gira" aria-hidden="true"></div><b>Gerando o espelho de ponto</b><span id="cargaTx">Juntando as marcações do período…</span></div>
 </body>
 </html>
