@@ -259,6 +259,10 @@ async function arquivar(rid) {
   const dv = { id:f.id, url:f.url || 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view', cam, nome:n, raiz:S.cfg.drive.id };
   await recUp(rid, { drive:dv, tentou:false }); S.rec.set(rid, { ...S.rec.get(rid), drive:dv }); return true;
 }
+/* Conserta despesas cujo código de evento foi confundido com número de cartão em versões antigas. */
+async function religa() {
+  for (const e of vivas()) { if (!e.ev || S.evs.has(e.ev)) continue; const c = evs().filter(v => L.mascara(v.id) === e.ev); await gravar(e.id, { ev:c.length === 1 ? c[0].id : '' }, c.length === 1 ? 'Evento religado: ' + c[0].nome : 'Evento não existe mais'); }
+}
 let filaGd = Promise.resolve();
 const pendGd = () => [...S.rec.values()].filter(r => { const e = expDe(r.id) || (NV && r.captura ? conf().find(x => x.capt === r.id) : null); return e && !e.rasc && !r.drive?.id; });
 function arquivarLista(ids) { return filaGd = filaGd.then(async () => { let ok = 0; for (const i of ids) { try { if (await arquivar(i)) ok++; } catch (e) { console.error(e); toast(erroGd(e)); break; } } return ok; }); }
@@ -477,7 +481,7 @@ ${e.hist?.length ? `<details><summary>Histórico de alterações (${e.hist.lengt
 }
 function abrir(id) { const e = S.exp.get(id); if (!e) return; dlg(formDesp(e), { k:'exp', id }); }
 function lerForm(f) {
-  const o = {}; for (const el of f.querySelectorAll('[name]')) o[el.name] = el.type === 'checkbox' ? el.checked : L.mascara(el.value.trim());
+  const o = {}; for (const el of f.querySelectorAll('[name]')) o[el.name] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' || /^(date|time)$/.test(el.type) ? el.value : L.mascara(el.value.trim());
   for (const k of ['valor','brl']) if (k in o) o[k] = L.num(o[k]);
   if ('moeda' in o) o.moeda = (o.moeda || 'BRL').toUpperCase(); if (o.cnpj) o.cnpj = L.fCnpj(o.cnpj);
   if (o.ev === '+') o.ev = ''; if (L.CORP.includes(o.origem)) o.reemb = false; return o;
@@ -762,7 +766,7 @@ rota();
   const map = (c, m) => db.collection(c).onSnapshot(s => {
     m.clear(); for (const d of s.docs) m.set(d.id, { ...d.data(), id:d.id }); if (!s.metadata.fromCache || s.size || NV?.temCopia()) S.pronto[c] = true;
     if (!s.metadata.fromCache && carregado()) { clearTimeout(tm); aviso(''); }
-    if (carregado()) { if (c === 'events' && !focado($('#topo'))) tela(); else corpo(); restaurar(); if (NV && !S.org && !s.metadata.fromCache) { S.org = 1; setTimeout(() => arquivarAuto(pendGd().map(r => r.id)), 1500); } }
+    if (carregado()) { if (c === 'events' && !focado($('#topo'))) tela(); else corpo(); restaurar(); if (NV && !S.org && !s.metadata.fromCache) { S.org = 1; setTimeout(() => religa().catch(console.error), 400); setTimeout(() => arquivarAuto(pendGd().map(r => r.id)), 1500); } }
     if (c === 'expenses' && user?.profiles) { const us = [...new Set(s.docs.flatMap(d => (d.data().hist || []).map(x => x.u)).filter(u => u && !(u in S.nomes)))]; if (us.length) user.profiles(us).then(p => us.forEach(u => S.nomes[u] = p[u]?.name || '')); }
   }, e => { clearTimeout(tm); console.error(e); aviso('A conexão com os dados foi encerrada. Recarregue a página para continuar.'); });
   map('expenses', S.exp); map('receipts', S.rec); map('reimbursements', S.reb); map('events', S.evs);
