@@ -98,7 +98,7 @@ const assets = {
 const NUVEM = window.NUVEM = {
   arquivo:id => guardado(id, async () => { const r = await api('arquivo', { id }, 120000); return deB64(r.b64, r.mime); }),
   mini:id => guardado('m-' + id, async () => { const r = await api('mini', { id }); return r && deB64(r.b64, r.mime); }),
-  arquivar:(id, pasta, nome) => api('arquivar', { id, pasta, nome }), info:() => info, temCopia:() => base.rev > 0, sessoes:() => api('sessoes'), encerrar:id => api('encerrar', { id }),
+  arquivar:(id, pasta, nome) => api('arquivar', { id, pasta, nome }), assinar:async ids => { const o = {}; for (let i = 0; i < ids.length; i += 200) Object.assign(o, await api('assinar', { ids:ids.slice(i, i + 200) })); return o; }, revogar:() => api('revogar'), info:() => info, temCopia:() => base.rev > 0, sessoes:() => api('sessoes'), encerrar:id => api('encerrar', { id }),
   async iaSalvar(d) { info = await api('iaSalvar', d); }, async iaRemover(ia) { info = await api('iaRemover', { ia }); }, iaModelos:ia => api('iaModelos', { ia }),
   /* Teste de verdade: desenha um valor em uma imagem e confere se a IA o lê. */
   async iaTestar() { const c = document.createElement('canvas'), n = (Math.random() * 900 + 10).toFixed(2); c.width = 500; c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 500, 200); x.fillStyle = '#000'; x.font = '48px sans-serif'; x.fillText('TOTAL R$ ' + n.replace('.', ','), 30, 115); const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)), j = await sample.json('Leia o valor na imagem. Responda só com JSON: {"valor":0.00}', { images:[b] }); return Math.abs(Number(j.valor) - Number(n)) < 0.01; },
