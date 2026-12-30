@@ -112,6 +112,10 @@ async function ler(blob, modo) {
   const t = (Array.isArray(j?.transacoes) ? j.transacoes : []).slice(0, 60).map(o => L.limpar(o || {}, cats(), hoje())).filter(e => e.valor || e.est);
   return { tipo:j?.tipo === 'extrato' ? 'extrato' : j?.tipo === 'outro' ? 'outro' : 'comprovante', doc:L.TIPOS.includes(j?.documento) ? j.documento : '', ign:Number(j?.ignoradas) || 0, t, corte:x.corte || 0 };
 }
+const iaOk = () => !NV || !NV.info()?.ia || !!NV.info().ia.ativa;
+const semIa = '<div class="al2"><p><b>Falta configurar a IA.</b> Sem a chave, o app guarda os arquivos, mas não consegue ler as compras.</p><div><button type="button" class="k" data-a="irIa">Configurar agora</button></div></div>';
+/* Lançamento que só tem o arquivo: a leitura não aconteceu. */
+const emBranco = e => e.rasc && !e.est && !e.valor;
 const sha = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
 const MIME = { pdf:'application/pdf', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' };
 const emCurso = new Set();
@@ -145,14 +149,19 @@ async function processar(file, op, diz, alvo) {
   } catch (e) { console.error(e); diz(e?.code === 'unsupported_type' ? e.message : e?.code === 'rede' ? 'Sem conexão. Tente enviar quando a internet voltar.' : 'Não foi possível guardar o arquivo. Tente de novo.', 1); }
   finally { emCurso.delete(s); }
 }
-async function lerRec(rid, blob, op, diz) {
+async function lerRec(rid, blob, op, diz, velho) {
   const base = { rasc:true, origem:op.origem, reemb:op.reemb, ev:op.ev || '', cc:op.cc || '', obs:'', just:'', conc:false };
   diz('Lendo os dados…'); let l;
   try { l = await ler(blob, op.modo); } catch (e) {
-    console.error(e); const id = await criar({ ...base, est:'', data:'', valor:null, moeda:'BRL', recs:[rid], conf:{} }, 'Comprovante enviado, leitura não concluída');
-    diz((NV && e?.code === 'ia' ? e.message : ERIA[e?.code] || 'A leitura automática não funcionou agora.') + ' O arquivo está guardado: preencha à mão.', 1); return id ? [id] : [];
+    console.error(e); const m = (NV && (e?.code === 'ia' || e?.code === 'chave_ruim' || e?.code === 'rate_limited') ? e.message : ERIA[e?.code]) || 'A leitura automática não funcionou agora.';
+    if (velho) { await gravar(velho, { erro:m }); diz(m, 1); return []; }
+    /* No extrato não há o que preencher à mão: o print fica guardado e pode ser enviado de novo. */
+    if (op.modo === 'ext') { await recUp(rid, { captura:true }); diz('Não foi lido. ' + m + ' Depois de resolver, envie o mesmo print de novo.', 1); return []; }
+    const id = await criar({ ...base, est:'', data:'', valor:null, moeda:'BRL', recs:[rid], conf:{}, erro:m }, 'Comprovante enviado, leitura não concluída');
+    diz(m + ' O arquivo está guardado.', 1); return id ? [id] : [];
   }
   if (!l.t.length) { if (l.tipo === 'extrato') await recUp(rid, { captura:true }); diz('Nenhuma despesa encontrada na imagem. O arquivo ficou em Comprovantes.', 1); return []; }
+  if (velho) await gravar(velho, { del:true, unida:'leitura', recs:[] }, 'Substituída pela nova leitura');
   const cap = l.tipo === 'extrato', ids = [];
   if (!cap) {
     /* Nota fiscal procura a compra correspondente: primeiro no evento, depois nas demais. */
@@ -288,7 +297,7 @@ const figura = e => { const c = S.rec.get(e.capt), n = S.rec.get((e.recs || [])[
 function etapa(v) {
   const l = vivas().filter(e => e.ev === v.id), c = l.filter(e => !e.rasc), rv = l.length - c.length, falta = c.filter(e => L.status(e) === 'agu').length, livre = c.filter(e => e.reemb && !solDe(e.id)), corp = c.filter(e => L.CORP.includes(e.origem));
   const n = v.fechado ? 5 : !c.length || rv ? 2 : falta ? 3 : 4;
-  return { l, c, rv, falta, livre, corp, n, t:v.fechado ? 'Encerrado' : rv ? `${rv} para revisar` : !c.length ? 'Aguardando extrato' : falta ? (falta === 1 ? 'Falta 1 nota' : `Faltam ${falta} notas`) : livre.length ? 'Pronto para pedir reembolso' : 'Pronto para encerrar' };
+  const nl = l.filter(emBranco).length; return { l, c, rv, nl, falta, livre, corp, n, t:v.fechado ? 'Encerrado' : nl && nl === rv ? `${nl} não ${nl === 1 ? 'lido' : 'lidos'}` : rv ? `${rv} para revisar` : !c.length ? 'Aguardando extrato' : falta ? (falta === 1 ? 'Falta 1 nota' : `Faltam ${falta} notas`) : livre.length ? 'Pronto para pedir reembolso' : 'Pronto para encerrar' };
 }
 const linha = (e, op = {}) => `<div class="li">${op.fig ? figura(e) : op.sel ? `<input type="checkbox" data-sel="${h(e.id)}" ${S.sel.has(e.id) ? 'checked' : ''} aria-label="Selecionar ${h(e.est)}">` : '<span></span>'}
 <button class="ab" data-a="abrir" data-id="${h(e.id)}"><span class="tt">${h(e.est || 'Sem estabelecimento')}</span><br><small>${op.data ? h(L.br(e.data) || 'sem data') + ', ' : ''}${h(e.cat || 'Sem categoria')}, ${h(e.origem || 'origem não informada')}${e.ev && !op.semEv ? ', ' + h(nEv(e.ev)) : ''}</small></button>
@@ -343,8 +352,8 @@ ${rs || semR ? `<p class="p" style="margin-top:12px">${rs ? 'Lançamentos aguard
     }
     const E = etapa(v), pes = E.c.filter(e => !L.CORP.includes(e.origem)), rs = [...S.reb.values()].filter(r => r.ev === v.id), I = h(v.id), com = E.c.filter(e => (e.recs || []).length).length, cl = n => E.n > n ? 'ok' : E.n === n ? 'ag' : '', ck = n => E.n > n ? '✓' : n, ord = l => [...l].sort((a, b) => b.data.localeCompare(a.data));
     const grupo = (t, l) => l.length ? `<div class="row sp" style="margin-top:26px"><h2>${t}</h2><span class="n">${L.real(soma(l))}</span></div><p class="p">${l.filter(e => L.status(e) !== 'agu').length} de ${l.length} ${l.length === 1 ? 'comprovada' : 'comprovadas'}</p>${ord(l).map(e => linha(e, { data:1, fig:1, semEv:1 })).join('')}` : '';
-    return `<div class="passos"><section class="passo ok"><h3><b>✓</b>Evento</h3><p>${h(v.tipo)}</p><small>${v.ini ? L.br(v.ini) + (v.fim ? ' a ' + L.br(v.fim) : '') : 'Sem período definido'}</small></section>
-<section class="passo ${cl(2)}"><h3><b>${ck(2)}</b>Extrato digital</h3>${E.c.length ? `<div class="n">${L.real(soma(E.c))}</div><small>${E.c.length} ${E.c.length === 1 ? 'compra' : 'compras'}</small>` : '<p>Aguardando o extrato: Wallet, banco ou SMS.</p>'}${E.rv ? `<button class="k" data-a="evRev">Revisar ${E.rv}</button>` : ''}${v.fechado ? '' : `<button ${E.n === 2 && !E.rv ? 'class="k"' : ''} data-a="evExt" data-o="Cartão corporativo" data-id="${I}">Extrato corporativo</button><button ${E.n === 2 && !E.rv ? 'class="k"' : ''} data-a="evExt" data-o="Cartão pessoal" data-id="${I}">Extrato pessoal</button>`}</section>
+    return `${iaOk() ? '' : `<div style="margin-bottom:14px">${semIa}</div>`}<div class="passos"><section class="passo ok"><h3><b>✓</b>Evento</h3><p>${h(v.tipo)}</p><small>${v.ini ? L.br(v.ini) + (v.fim ? ' a ' + L.br(v.fim) : '') : 'Sem período definido'}</small></section>
+<section class="passo ${cl(2)}"><h3><b>${ck(2)}</b>Extrato digital</h3>${E.c.length ? `<div class="n">${L.real(soma(E.c))}</div><small>${E.c.length} ${E.c.length === 1 ? 'compra' : 'compras'}</small>` : '<p>Aguardando o extrato: Wallet, banco ou SMS.</p>'}${E.rv ? `<button class="k" data-a="evRev">${E.nl === E.rv ? (E.nl === 1 ? '1 arquivo não lido' : E.nl + ' arquivos não lidos') : 'Revisar ' + E.rv}</button>` : ''}${v.fechado ? '' : `<button ${E.n === 2 && !E.rv ? 'class="k"' : ''} data-a="evExt" data-o="Cartão corporativo" data-id="${I}">Extrato corporativo</button><button ${E.n === 2 && !E.rv ? 'class="k"' : ''} data-a="evExt" data-o="Cartão pessoal" data-id="${I}">Extrato pessoal</button>`}</section>
 <section class="passo ${cl(3)}"><h3><b>${ck(3)}</b>Notas fiscais</h3>${E.c.length ? `<div class="n">${com} de ${E.c.length}</div><div class="med"><i style="width:${com / E.c.length * 100}%"></i></div><small>${E.falta ? (E.falta === 1 ? 'Falta 1 nota ou justificativa' : `Faltam ${E.falta} notas ou justificativas`) : 'Tudo comprovado'}</small>` : '<p>Depois do extrato, cada nota encontra a sua compra.</p>'}${v.fechado || !E.c.length ? '' : `<button ${E.n === 3 ? 'class="k"' : ''} data-a="evNf" data-id="${I}">Enviar notas</button>`}</section>
 <section class="passo ${cl(4)}"><h3><b>${ck(4)}</b>Fechamento</h3><div class="row sp"><small>Corporativo</small><b>${L.real(soma(E.corp))}</b></div><div class="row sp"><small>Pessoal e outros</small><b>${L.real(soma(pes))}</b></div>${E.c.length ? `<button data-a="evCorp" data-id="${I}">Gerar relatório</button>` : ''}${E.livre.length ? `<button ${E.n === 4 ? 'class="k"' : ''} data-a="evReb" data-id="${I}">Pedir reembolso</button>` : ''}${E.n === 4 && !E.livre.length ? `<button class="k" data-a="evFim" data-id="${I}">Encerrar evento</button>` : ''}</section></div>
 ${rs.map(r => `<div class="li"><span></span><button class="ab" data-a="abrirReb" data-id="${h(r.id)}"><span class="tt">Solicitação: ${h(r.desc)}</span></button><div class="n">${L.real(r.total)}</div><div class="ac"><span class="tg ${r.status === 'Reembolsado' ? 'ok' : ''}">${h(r.status)}</span></div></div>`).join('')}
@@ -432,7 +441,7 @@ const MD = {
 const marca = o => `<fieldset class="marca"><legend>De qual cartão é este extrato?</legend>${[['Cartão corporativo', 'Entra na prestação de contas'], ['Cartão pessoal', 'Entra no pedido de reembolso']].map(([v, p]) => `<label><input type="radio" name="mo" value="${v}" data-mo ${o === v ? 'checked' : ''}><span><b>${v}</b><br><small>${p}</small></span></label>`).join('')}</fieldset>`;
 function nova(modo, evIni, orig) {
   modo = modo || ''; const u = ult(), o = u.origem || (modo === 'ext' ? 'Cartão corporativo' : 'Cartão pessoal'), ev = evIni ?? (S.evs.get(u.ev) && !S.evs.get(u.ev).fechado ? u.ev : ''), [t, d, p] = MD[modo];
-  dlg(`<div>${cab(t)}<div class="bdy nv">${modo === 'nf' ? (S.evs.has(ev) ? `<p>Evento: <b>${h(nEv(ev))}</b></p>` : '') : `${modo === 'ext' ? marca(orig) : ''}<div class="g2">${modo === 'ext' ? fOrig(orig || '', orig ? !L.CORP.includes(orig) : false, 'n-').replace('Pago com', 'Ou outra origem') : fOrig(o, u.reemb ?? !L.CORP.includes(o), 'n-')}${selEv(ev, 'n-ev')}<label>Centro de custo (opcional)<input id="n-cc" list="dlC" value="${h(S.evs.get(ev)?.cc || u.cc)}"></label></div>`}
+  dlg(`<div>${cab(t)}<div class="bdy nv">${iaOk() ? '' : semIa}${modo === 'nf' ? (S.evs.has(ev) ? `<p>Evento: <b>${h(nEv(ev))}</b></p>` : '') : `${modo === 'ext' ? marca(orig) : ''}<div class="g2">${modo === 'ext' ? fOrig(orig || '', orig ? !L.CORP.includes(orig) : false, 'n-').replace('Pago com', 'Ou outra origem') : fOrig(o, u.reemb ?? !L.CORP.includes(o), 'n-')}${selEv(ev, 'n-ev')}<label>Centro de custo (opcional)<input id="n-cc" list="dlC" value="${h(S.evs.get(ev)?.cc || u.cc)}"></label></div>`}
 <div class="drop"><h3>${d}</h3><p class="p">${p}</p><div class="row" style="justify-content:center">${modo === 'ext' ? '' : '<button class="k" data-a="foto" data-trava>Fotografar</button>'}<button ${modo === 'ext' ? 'class="k"' : ''} data-a="arq" data-trava>Escolher ${modo === 'ext' ? 'prints' : 'arquivos'}</button>${modo ? '' : '<button data-a="manual" data-trava>Digitar</button>'}</div></div><div id="prog"></div>
 ${modo === 'ext' ? '<div class="stk"><label>Ou cole aqui o texto dos SMS e notificações<textarea id="n-sms" rows="4" placeholder="Compra aprovada no cartão final 1234, R$ 89,90 em…"></textarea></label><div><button data-a="sms" data-trava>Ler texto</button></div><p id="smsM" class="p" role="status"></p></div>' : ''}</div><span></span></div>`, { k:'nova', modo, ev });
 }
@@ -441,7 +450,7 @@ function semOrigem() { if (aberto?.modo !== 'ext' || $('#n-origem')?.value) retu
 function opcoes() { const o = $('#n-origem') ? { origem:$('#n-origem').value, reemb:$('#n-reemb').checked, ev:$('#n-ev').value.replace('+', ''), cc:$('#n-cc').value.trim() } : { origem:ult().origem || 'Cartão pessoal', reemb:ult().reemb ?? true, ev:aberto?.ev || S.v === 'eventos' && S.evA || '', cc:'' }; if (aberto?.modo !== 'ext') try { localStorage.setItem('ec-ult', JSON.stringify(o)); } catch {} o.modo = aberto?.modo || ''; return o; }
 const fraco = (e, k) => e.rasc && e.conf && (e.conf[k] !== undefined && e.conf[k] < L.LIM);
 const cp = (e, k, t, ex = '', cl = '') => { const v = k === 'valor' || k === 'brl' ? (e[k] ? Number(e[k]).toFixed(2).replace('.', ',') : '') : e[k] ?? '', f = fraco(e, k); return `<label class="${cl}">${t}<input name="${k}" id="e-${h(e.id || 'n')}-${k}" value="${h(v)}" ${f ? 'class="low"' : ''} ${ex}>${f ? '<span class="dica">Leitura incerta, confira</span>' : ''}</label>`; };
-const cCat = (e, cl = '') => `<label class="${cl}">Categoria<select name="cat" id="e-${h(e.id || 'n')}-cat" ${fraco(e, 'cat') ? 'class="low"' : ''}>${ops(e.cat && !cats().includes(e.cat) ? [...cats(), e.cat] : cats(), e.cat, 'Escolha')}</select></label>`;
+const cCat = (e, cl = '') => `<label class="${cl}">Categoria<select name="cat" id="e-${h(e.id || 'n')}-cat" ${fraco(e, 'cat') ? 'class="low"' : ''}>${ops(e.cat && !cats().includes(e.cat) ? [...cats(), e.cat] : cats(), e.cat, 'Escolha')}</select>${fraco(e, 'cat') ? '<span class="dica">Categoria incerta, confira</span>' : ''}</label>`;
 const arqLin = r => `<div class="row sp"><button type="button" class="t" style="padding:0;text-decoration:underline;overflow-wrap:anywhere" data-a="ver" data-id="${h(r.id)}">${h(r.nome)}</button><span class="row"><small>${h(r.tipo || (r.captura ? 'Captura' : 'Sem tipo'))}</small>${drv(r) ? `<a href="${h(drv(r))}">Abrir no Drive</a>` : ''}</span></div>`;
 function formDesp(e) {
   const nv = !e.id, s = e.id && solDe(e.id), rs = (e.recs || []).map(i => S.rec.get(i)).filter(Boolean), cpt = S.rec.get(e.capt);
@@ -466,13 +475,14 @@ const valida = o => !o.est ? 'Informe o estabelecimento.' : !L.dataOk(o.data) ? 
 const outros = e => vivas().filter(o => o.id !== e.id && o.capt !== (e.capt || 0));
 function cartao(e) {
   const m = L.melhor(e, outros(e)), r = S.rec.get((e.recs || [])[0] || e.capt), mo = e.moeda && e.moeda !== 'BRL';
+  if (emBranco(e) && r) return `<form class="rv" data-id="${h(e.id)}"><h3>Este arquivo não foi lido</h3>${iaOk() ? `<p>${/^Falta cadastrar/.test(e.erro || 'Falta cadastrar') ? 'A leitura não funcionou na hora do envio. Toque em Ler de novo: não precisa reenviar.' : h(e.erro)}</p>` : ''}<small>${h(r.nome)}, ${h((e.origem || '').toLowerCase())}${e.ev ? ', ' + h(nEv(e.ev)) : ''}</small>${iaOk() ? '' : semIa}<p class="er"></p><div class="row"><button type="button" class="k" data-a="rLer" ${iaOk() ? '' : 'disabled'}>Ler de novo</button><button type="button" data-a="rMais">Preencher à mão</button><button type="button" class="t" data-a="ver" data-id="${h(r.id)}">Ver imagem</button><button type="button" class="t x" data-a="rDesc" style="margin-left:auto">Descartar</button></div></form>`;
   return `<form class="rv" data-id="${h(e.id)}">${m ? `<div class="al2"><p><b>${Math.round(m.s.t * 100)}% de confiança</b> de que é a mesma despesa: ${h(m.o.est || 'sem nome')}, ${L.br(m.o.data)}, ${h(L.fmt(m.o.valor, m.o.moeda))}${m.o.rasc ? ' (também em revisão)' : ''}.</p><div class="row"><button type="button" data-a="rUnir" data-b="${h(m.o.id)}">${(m.o.recs || []).length !== (e.recs || []).length ? 'Vincular as duas' : 'É repetida, unificar'}</button><button type="button" class="t" data-a="rNao" data-b="${h(m.o.id)}">São diferentes</button></div></div>` : ''}
 <div class="fs">${cp(e, 'est', 'Estabelecimento', '', 'l')}${cp(e, 'data', 'Data', 'type="date"')}${cp(e, 'valor', mo ? 'Valor em ' + h(e.moeda) : 'Valor', 'inputmode="decimal"')}${mo ? cp(e, 'brl', 'Valor em reais', 'inputmode="decimal"') : ''}${cCat(e)}${selEv(e.ev || '', 'r-' + e.id + '-ev')}<label>Pago com<select name="origem" id="r-${h(e.id)}-o" data-orig>${ops(L.ORIGENS, e.origem, e.origem ? undefined : 'Escolha')}</select></label><label class="c" style="align-self:end"><input type="checkbox" name="reemb" id="r-${h(e.id)}-r" ${e.reemb && !L.CORP.includes(e.origem) ? 'checked' : ''} ${L.CORP.includes(e.origem) ? 'disabled' : ''}>Reembolsável</label></div>${S.cfg.cartoes?.[e.fin] && S.cfg.cartoes[e.fin] !== e.origem ? `<p class="dica">O cartão final ${h(e.fin)} foi usado antes como ${h(S.cfg.cartoes[e.fin].toLowerCase())}. Confira a origem.</p>` : ''}<p class="r er"></p>
 <div class="row"><button class="k">Confirmar</button><button type="button" data-a="rMais">Todos os campos</button>${r ? `<button type="button" class="t" data-a="ver" data-id="${h(r.id)}">Ver imagem</button>` : ''}<button type="button" class="t x" data-a="rDesc" style="margin-left:auto">Descartar</button></div></form>`;
 }
 function revisar(ids) {
-  const l = (ids ? ids.map(i => S.exp.get(i)).filter(e => e?.rasc && !e.del) : rasc()).slice(0, 60); if (!l.length) { if ($('#dlg').open) $('#dlg').close(); return; }
-  dlg(`<div>${cab(l.length === 1 ? 'Confira e confirme' : 'Confira ' + l.length + ' lançamentos')}<div class="bdy" id="rvs">${l.map(cartao).join('')}</div>${l.length > 1 ? '<div class="ft"><button class="k" data-a="rTodos">Confirmar todos sem alerta</button></div>' : '<span></span>'}</div>`, { k:'rev', ids:l.map(e => e.id) });
+  const l = (ids ? [...new Set(ids)].map(i => S.exp.get(i)).filter(e => e?.rasc && !e.del) : rasc()).slice(0, 60); if (!l.length) { if ($('#dlg').open) $('#dlg').close(); return; }
+  dlg(`<div>${cab(l.length === 1 ? 'Confira e confirme' : 'Confira ' + l.length + ' lançamentos')}<div class="bdy" id="rvs">${l.every(emBranco) ? '' : '<p class="p">As compras entram no total depois de confirmadas. O que a IA leu com dúvida está em vermelho.</p>'}${l.map(cartao).join('')}</div>${l.filter(e => !emBranco(e)).length > 1 ? '<div class="ft"><button class="k" data-a="rTodos">Confirmar todos sem alerta</button></div>' : '<span></span>'}</div>`, { k:'rev', ids:l.map(e => e.id) });
 }
 async function confirma(f, quieto) {
   const id = f.dataset.id, o = lerForm(f), er = valida({ moeda:S.exp.get(id)?.moeda, ...o }); if (er) { f.querySelector('.er').textContent = er; return false; }
@@ -629,7 +639,7 @@ const A = {
     try { await db.doc('events/' + id).delete(); } catch (e) { return falhaBanco(e); }
     S.evs.delete(id); S.evA = ''; if (S.f.via === id) S.f.via = ''; if ($('#evd').open) $('#evd').close(); tela(); toast(modo === 'tudo' ? 'Evento e despesas excluídos.' : 'Evento excluído.');
   },
-  menu() { $('#nav').classList.toggle('on'); }, nova:() => nova(), novaw:() => nova('ext'), fecha:() => $('#dlg').close(), fechaV:() => $('#ver').close(),
+  menu() { $('#nav').classList.toggle('on'); }, nova:() => nova('', S.v === 'eventos' && S.evA || undefined), novaw:() => nova('ext'), fecha:() => $('#dlg').close(), fechaV:() => $('#ver').close(),
   foto:() => pick('#fCam'), arq:() => semOrigem() || pick('#fArq'), anexo:b => pick('#fArq', b.dataset.id),
   manual() { const u = $('#n-origem') ? opcoes() : ult(); dlg(formDesp({ moeda:'BRL', data:hoje(), origem:u.origem || '', reemb:u.reemb ?? true, ev:$('#n-ev') ? u.ev : S.v === 'eventos' ? S.evA : '', cc:u.cc }), { k:'man' }); },
   abrir:b => abrir(b.dataset.id), revisar:() => revisar(), ver:b => ver(b.dataset.id), mais() { S.lim += 80; corpo(); }, limpaSel() { S.sel.clear(); corpo(); }, chip(b) { S.chip = b.dataset.id; corpo(); },
@@ -641,9 +651,16 @@ const A = {
   volta:b => gravar(b.dataset.id, { del:false }, 'Restaurada'),
   async rUnir(b) { const f = b.closest('.rv'); if (await unirPar(f.dataset.id, b.dataset.b)) { const o = S.exp.get(b.dataset.b); f.remove(); if (o?.del) $(`.rv[data-id="${CSS.escape(b.dataset.b)}"]`)?.remove(); fimRev('Lançamentos unificados.'); } },
   async rNao(b) { const f = b.closest('.rv'), e = S.exp.get(f.dataset.id); if (await gravar(e.id, { nao:[...(e.nao || []), b.dataset.b] }, 'Marcada como diferente de outro lançamento')) b.closest('.al2').remove(); },
-  async rMais(b) { const f = b.closest('.rv'), o = lerForm(f); if (await gravar(f.dataset.id, o)) abrir(f.dataset.id); },
+  irIa() { $('#dlg').close(); location.hash = 'configuracoes'; setTimeout(() => { $('#iaR')?.scrollIntoView({ block:'center' }); $('#iaK')?.focus(); }, 300); },
+  async rLer(b) {
+    const f = b.closest('.rv'), e = S.exp.get(f.dataset.id), r = S.rec.get((e.recs || [])[0] || e.capt), p = f.querySelector('.er'); b.disabled = true; let n = [];
+    const diz = (m, er) => { p.textContent = m; p.classList.toggle('r', !!er); }; diz('Abrindo o arquivo…');
+    try { n = await lerRec(r.id, await original(r), { origem:e.origem, reemb:e.reemb, ev:e.ev, cc:e.cc, modo:r.mime === 'image/png' ? 'ext' : '' /* print de tela é PNG; foto de nota é JPG */ }, diz, e.id) || []; } catch (x) { console.error(x); diz(x?.message || 'Não foi possível abrir o arquivo. Tente de novo.', 1); }
+    b.disabled = false; if (!S.exp.get(e.id)?.del) return; const res = $$('#rvs .rv').map(x => x.dataset.id).filter(i => i !== e.id); await new Promise(z => setTimeout(z, 150)); if (n.length || res.length) revisar([...n, ...res]); else { $('#dlg').close(); toast('Nota vinculada à compra.'); }
+  },
+  async rMais(b) { const f = b.closest('.rv'), o = f.querySelector('[name=est]') ? lerForm(f) : {}; if (await gravar(f.dataset.id, o)) abrir(f.dataset.id); },
   async rDesc(b) { const f = b.closest('.rv'); if (await gravar(f.dataset.id, { del:true }, 'Descartada na revisão')) { const id = f.dataset.id; f.remove(); fimRev(); toast('Lançamento descartado.', 'Desfazer', () => gravar(id, { del:false }, 'Restaurada')); } },
-  async rTodos(b) { b.disabled = true; let n = 0, p = 0; for (const f of $$('#rvs .rv')) { if (f.querySelector('.al2') || f.querySelector('.low')) { p++; continue; } if (await confirma(f, true)) n++; else p++; } b.disabled = false; fimRev(`${n} confirmadas.` + (p ? ` ${p} precisam da sua conferência.` : '')); },
+  async rTodos(b) { b.disabled = true; let n = 0, p = 0; for (const f of $$('#rvs .rv')) { if (f.querySelector('.al2') || f.querySelector('.low') || !f.querySelector('[name=est]')) { p++; continue; } if (await confirma(f, true)) n++; else p++; } b.disabled = false; fimRev(`${n} confirmadas.` + (p ? ` ${p} precisam da sua conferência.` : '')); },
   reembSel() { const x = [...S.sel].filter(i => { const e = S.exp.get(i); return e?.reemb && !solDe(i); }); if (!x.length) return toast('Nenhuma das selecionadas é reembolsável e livre.'); if (x.length < S.sel.size) toast(S.sel.size - x.length + ' ficaram de fora: não são reembolsáveis ou já têm solicitação.'); const es = [...new Set(x.map(i => S.exp.get(i).ev).filter(Boolean))]; if (es.length > 1) return toast('As selecionadas são de eventos diferentes. Faça uma solicitação por evento.'); formReb({}, x, es[0] || ''); },
   zipSel:() => zip([...S.sel].map(i => S.exp.get(i)).filter(Boolean)), novoReb:() => formReb(), abrirReb:b => formReb(S.reb.get(b.dataset.id)),
   async avanca(b) { const r = S.reb.get(b.dataset.id), n = L.RS[L.RS.indexOf(r.status) + 1]; try { await db.doc('reimbursements/' + r.id).update({ status:n, ...(!r.dataSol ? { dataSol:hoje() } : {}), ...(n === 'Reembolsado' ? { dataRec:r.dataRec || hoje() } : {}), hist:[...(r.hist || []), reg(`Status: ${r.status} → ${n}`)] }); toast(n === 'Reembolsado' ? 'Reembolso recebido hoje. Ajuste a data na solicitação se precisar.' : 'Status atualizado.'); } catch (e) { falhaBanco(e); } },
@@ -698,7 +715,7 @@ document.addEventListener('change', ev => {
   else if (t.id === 'cfgAuto') cfgUp({ auto:t.checked }); else if (t.id === 'cfgModo') { try { localStorage.setItem('ec-modo', t.value); } catch {} document.documentElement.dataset.modo = t.value; }
   else if (t.id === 'fArq' || t.id === 'fCam') { const a = alvo; alvo = null; enviar(t.files, opcoes(), a); }
 });
-document.addEventListener('input', ev => { if (ev.target.id === 'f-q') { S.f.q = ev.target.value; S.lim = 80; corpo(); } });
+document.addEventListener('input', ev => { if (ev.target.classList?.contains('low')) { ev.target.classList.remove('low'); ev.target.parentElement.querySelector('.dica')?.remove(); } if (ev.target.id === 'f-q') { S.f.q = ev.target.value; S.lim = 80; corpo(); } });
 document.addEventListener('focusout', () => { if (sujo) setTimeout(corpo, 50); });
 const recebe = fs => { if (!fs?.length) return; if ($('#rvs') || $('#evd').open || (aberto && aberto.k !== 'nova' && aberto.k !== 'exp')) return toast('Conclua ou feche a tela atual antes de enviar arquivos.'); const a = aberto?.k === 'exp' ? aberto.id : null; if (semOrigem()) return; if (!aberto) nova('', S.v === 'eventos' && S.evA || undefined); enviar(fs, opcoes(), a); };
 document.addEventListener('paste', ev => { const f = [...(ev.clipboardData?.files || [])]; if (f.length) { ev.preventDefault(); recebe(f); } });
